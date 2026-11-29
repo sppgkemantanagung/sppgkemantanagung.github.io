@@ -81,7 +81,7 @@
     if (p.logo) $('#brandLogo').html('<img src="' + esc(p.logo) + '" alt="Logo">');
 
     // Logo mitra (BGN, MBG, SPPG). File yang belum ada otomatis disembunyikan.
-    $('#logoMitra').html((p.logo_mitra || []).map(function (l) {
+    $('#logoMitra').html((p.logo_mitra || []).filter(function (l) { return l.file; }).map(function (l) {
       return '<img src="' + esc(l.file) + '" alt="Logo ' + esc(l.nama) + '" title="' + esc(l.nama) + '" data-hide-on-error>';
     }).join(''));
 

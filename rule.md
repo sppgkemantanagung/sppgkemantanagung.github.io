@@ -61,7 +61,7 @@ Aturan ini wajib diikuti setiap kali menambah atau mengubah website, supaya kode
 | `label_lokasi` | string | Baris lokasi di hero |
 | `naungan` | string | "Badan Gizi Nasional (BGN)" |
 | `logo` | string | Path logo di navbar (opsional, kosong = ikon default) |
-| `logo_mitra` | object[] | `{ "nama", "file" }` — deretan logo di hero (BGN, MBG, SPPG). File yang belum ada otomatis disembunyikan |
+| `logo_mitra` | object[] | `{ "nama", "file" }` — deretan logo di hero (BGN, MBG, SPPG). Isi `file` dengan path logo; kosongkan (`""`) jika belum ada agar tidak tampil |
 | `tagline`, `deskripsi`, `visi` | string | Teks profil |
 | `misi` | string[] | Daftar misi |
 | `alamat` | object | `jalan`, `kecamatan`, `kabupaten`, `provinsi`, `kode_pos` |
@@ -209,7 +209,19 @@ Gunakan variabel CSS di `:root` (`assets/css/style.css`). **Jangan menulis kode 
 - **Deploy:** push ke branch `main` → GitHub repo *Settings → Pages* → Source: *Deploy from a branch*, branch `main`, folder `/ (root)`.
 - Perubahan di GitHub Pages butuh ±1–2 menit untuk tampil.
 
+### Cache browser (penting)
+
+GitHub Pages menyuruh browser menyimpan CSS/JS selama 10 menit. Agar pengunjung langsung mendapat versi baru, **setiap kali mengubah file di `assets/css` atau `assets/js`, naikkan nomor versi** di `index.html` dan `admin.html`:
+
+```html
+<script src="assets/js/main.js?v=20261130-1"></script>   <!-- ganti jadi 20261201-1, dst. -->
+```
+
+Format: `YYYYMMDD-urutan`, sama untuk semua file dalam satu rilis. File JSON tidak perlu, karena sudah dimuat tanpa cache.
+
 ## 7. Checklist sebelum commit
+
+- [ ] Jika CSS/JS berubah: nomor `?v=` sudah dinaikkan.
 
 - [ ] JSON valid (cek jsonlint).
 - [ ] Tidak ada konten yang di-hardcode di HTML/JS.
