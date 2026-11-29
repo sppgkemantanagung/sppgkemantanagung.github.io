@@ -250,3 +250,15 @@ a { color: var(--bgn-secondary); }
   .hero { padding: 120px 0 80px; }
   .rule-banner { flex-direction: column; }
 }
+
+/* ---------- Tambahan: label komponen menu & moto staff ---------- */
+.menu-list li { text-transform: none; }
+.menu-list li i { color: var(--bgn-secondary); width: 22px; text-align: center; }
+.menu-tag {
+  margin-left: auto; font-size: .7rem; font-weight: 700; color: var(--bgn-muted);
+  background: var(--bgn-light); padding: 2px 8px; border-radius: 50px; white-space: nowrap;
+}
+.person-moto {
+  font-size: .88rem; font-style: italic; color: var(--bgn-primary);
+  background: var(--bgn-light); border-radius: 10px; padding: 8px 12px; margin: 0 0 10px;
+}

@@ -38,6 +38,7 @@ Aturan ini wajib diikuti setiap kali menambah atau mengubah website, supaya kode
     ├── relawan.json
     ├── penerima.json   # Sekolah & 3B
     ├── menu.json
+    ├── pic.enc.json    # Data PIC sekolah/posyandu, TERENKRIPSI (JANGAN diedit manual)
     └── admins.json     # Daftar admin + token terenkripsi (JANGAN diedit manual)
 ```
 
@@ -79,8 +80,9 @@ Kepala SPPG → Pengawas Keuangan → Pengawas Gizi → Asisten Lapangan → Adm
 Penulisan gelar: `Nama, Gelar.` (contoh `Saripuddin, S.H.`).
 
 ```json
-{ "nama": "Budi Santoso", "jabatan": "Kepala SPPG", "foto": "assets/img/staff/kepala.jpg", "deskripsi": "..." }
+{ "nama": "Budi Santoso", "jabatan": "Kepala SPPG", "foto": "assets/img/staff/kepala.jpg", "moto": "Bekerja ikhlas, melayani dengan hati.", "deskripsi": "..." }
 ```
+`moto` opsional, tampil sebagai kutipan di kartu staff.
 
 ### 3.3 `relawan.json` — relawan per tim
 
@@ -102,12 +104,14 @@ Koordinator tim diletakkan **paling atas** dengan `"peran": "Koordinator"` (tamp
 Array lembaga. Angka di hero (penerima manfaat, jumlah sekolah, posyandu, relawan) dihitung otomatis dari file ini dan `relawan.json`.
 
 ```json
-{ "nama": "SD 03/III Sungai Deras", "jenis": "SD/MI", "porsi_kecil": 60, "porsi_besar": 67 }
+{ "id": "pm009", "nama": "SD 03/III Sungai Deras", "jenis": "SD/MI", "porsi_kecil": 60, "porsi_besar": 67 }
 ```
 
 - `jenis` salah satu dari: `SD/MI`, `SMP`, `SMA`, `PAUD/KB/TK`, `Posyandu (3B)`.
 - 3B = ibu hamil, ibu menyusui, balita (dilayani lewat posyandu).
 - Total = porsi kecil + porsi besar (dihitung otomatis, jangan disimpan).
+- `id` unik dan tidak boleh diubah — dipakai untuk menghubungkan data PIC.
+- **PIC (nama, jabatan, no. HP) tidak disimpan di file ini.** Karena repo publik, data pribadi disimpan terenkripsi di `pic.enc.json` (`{ id: { nama, jabatan, hp } }`, AES-GCM dengan `dataKey`) dan hanya bisa dibaca/diedit lewat admin panel. Jangan pernah menulis nomor HP di file JSON biasa.
 
 ### 3.4 `menu.json` — menu harian & gizi (fitur utama)
 
@@ -117,14 +121,23 @@ Array lembaga. Angka di hero (penerima manfaat, jumlah sekolah, posyandu, relawa
 | `zona_waktu` | Label zona, `"WIB"` (perhitungan selalu memakai waktu Asia/Jakarta) |
 | `pesan_peringatan` | Teks di bawah jam batas |
 | `aturan` | `[teks kecil, teks besar]` untuk banner bawah |
+| `komponen_menu` | 5 komponen baku: `karbohidrat`, `protein_hewani`, `protein_nabati`, `sayur` (boleh diganti susu), `buah` — `{ "key", "label", "ikon", "contoh" }` |
 | `komponen_gizi` | Daftar baris tabel gizi: `{ "key", "label", "satuan" }` |
 | `daftar_menu` | Array menu per tanggal (lihat di bawah) |
 
 ```json
 {
   "tanggal": "2026-11-30",
-  "menu": ["Nasi putih", "Ayam bakar", "Tumis buncis", "Jeruk"],
-  "komposisi": "Nasi putih + ayam + buncis + jeruk",
+  "menu": ["Nasi Putih", "Ayam Bakar", "Tempe Goreng", "Tumis Buncis", "Jeruk"],
+  "komponen": {
+    "karbohidrat":    { "nama": "Nasi Putih",   "bahan": "Nasi Putih" },
+    "protein_hewani": { "nama": "Ayam Bakar",   "bahan": "Ayam" },
+    "protein_nabati": { "nama": "Tempe Goreng", "bahan": "Tempe" },
+    "sayur":          { "nama": "Tumis Buncis", "bahan": "Buncis" },
+    "buah":           { "nama": "Jeruk",        "bahan": "Jeruk" }
+  },
+  "pelengkap": [],
+  "komposisi": "Nasi Putih + Ayam + Tempe + Buncis + Jeruk",
   "gizi": {
     "porsi_kecil": { "kalori": 530.5, "protein": 21.2, "lemak": 20.1, "karbohidrat": 60.0, "serat": 6.5 },
     "porsi_besar": { "kalori": 610.0, "protein": 24.0, "lemak": 22.3, "karbohidrat": 70.2, "serat": 7.1 }
@@ -135,6 +148,8 @@ Array lembaga. Angka di hero (penerima manfaat, jumlah sekolah, posyandu, relawa
 
 Aturan menu:
 - **Satu tanggal = satu entri.** Tambahkan entri baru setiap hari layanan; boleh diisi beberapa hari ke depan sekaligus.
+- `komponen` = sumber utama. `menu` (urutan komponen + pelengkap) dan `komposisi` (gabungan `bahan`) diturunkan darinya — admin panel mengisinya otomatis, jadi sebaiknya menu diisi lewat admin panel.
+- `pelengkap` untuk item di luar 5 komponen (saos, kerupuk, sambal).
 - `komposisi` opsional (kosongkan jika tidak ada). Nilai "energi" dari ahli gizi diisi ke key `kalori`.
 - Key di `gizi.porsi_*` harus sama dengan `key` di `komponen_gizi`.
 - Logika tampil otomatis: menu bertanggal hari ini (WIB) → jika tidak ada, menu terakhir sebelum hari ini → jika tidak ada, menu terdekat berikutnya. Pengunjung bisa memilih tanggal lain lewat dropdown.
@@ -143,11 +158,11 @@ Aturan menu:
 
 ## 3.5 Admin panel (`admin.html`)
 
-**Cara kerja:** token GitHub disimpan **terenkripsi** (PBKDF2-SHA256 310.000 iterasi + AES-GCM) di `data/admins.json`, satu salinan per admin, dikunci dengan passcode masing-masing. Login = passcode membuka token di browser. Setiap Simpan = 1 commit ke `main` lewat GitHub Contents API, atas nama akun pemilik token. Pesan commit mencantumkan nama admin. Website ter-update ±1–2 menit kemudian.
+**Cara kerja:** token GitHub disimpan **terenkripsi** (PBKDF2-SHA256 310.000 iterasi + AES-GCM) di `data/admins.json`, satu salinan per admin, dikunci dengan passcode masing-masing. Login = passcode membuka paket `{ token, dataKey }` di browser. `dataKey` (kunci acak, sama untuk semua admin) dipakai mengenkripsi `pic.enc.json`; ikut diwariskan saat menambah admin atau mengganti token, sehingga data PIC tetap terbaca. Setiap Simpan = 1 commit ke `main` lewat GitHub Contents API, atas nama akun pemilik token. Pesan commit mencantumkan nama admin. Website ter-update ±1–2 menit kemudian.
 
 | Level | Akses |
 |---|---|
-| `admin` | Menu & nilai gizi |
+| `admin` | Menu & nilai gizi (dengan asisten: tempel tabel ahli gizi, isi otomatis dari riwayat, pemeriksaan) |
 | `superadmin` | Semua: menu, staff, relawan, sekolah & 3B, informasi, admin |
 
 Aturan keamanan:

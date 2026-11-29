@@ -122,6 +122,7 @@
         avatar(s.nama, s.foto) +
         '<div class="person-name">' + esc(s.nama) + '</div>' +
         '<div class="person-role">' + esc(s.jabatan) + '</div>' +
+        (s.moto ? '<blockquote class="person-moto">“' + esc(s.moto) + '”</blockquote>' : '') +
         (s.deskripsi ? '<p class="person-desc">' + esc(s.deskripsi) + '</p>' : '') +
         '</div></div>';
     }).join(''));
@@ -265,8 +266,16 @@
     $('#menuTanggal').html((isToday ? '<strong>Hari ini</strong> · ' : 'Menu tanggal ') + esc(formatTanggal(item.tanggal)));
     $('#menuSelect').val(item.tanggal);
 
-    $('#daftarMenu').html((item.menu || []).map(function (m) {
-      return '<li><i class="fa-solid fa-circle-check"></i>' + esc(m) + '</li>';
+    // Menu terstruktur (komponen) ditampilkan dengan label; data lama cukup daftar nama
+    var km = menuData.komponen_menu || [];
+    var baris = item.komponen
+      ? km.filter(function (k) { return item.komponen[k.key]; }).map(function (k) {
+          return { nama: item.komponen[k.key].nama, label: k.label, ikon: k.ikon };
+        }).concat((item.pelengkap || []).map(function (p) { return { nama: p, label: 'Pelengkap', ikon: 'fa-solid fa-plus' }; }))
+      : (item.menu || []).map(function (m) { return { nama: m }; });
+    $('#daftarMenu').html(baris.map(function (b) {
+      return '<li><i class="' + esc(b.ikon || 'fa-solid fa-circle-check') + '"></i><span>' + esc(b.nama) + '</span>' +
+        (b.label ? '<small class="menu-tag">' + esc(b.label) + '</small>' : '') + '</li>';
     }).join(''));
     $('#komposisiMenu').toggleClass('d-none', !item.komposisi)
       .html(item.komposisi ? '<strong>Komposisi:</strong> ' + esc(item.komposisi) : '');

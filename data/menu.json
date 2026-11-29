@@ -6,6 +6,38 @@
     "Untuk dikonsumsi di sekolah",
     "Tidak boleh dibawa pulang"
   ],
+  "komponen_menu": [
+    {
+      "key": "karbohidrat",
+      "label": "Karbohidrat",
+      "ikon": "fa-solid fa-bowl-rice",
+      "contoh": "nasi / jagung / roti"
+    },
+    {
+      "key": "protein_hewani",
+      "label": "Protein Hewani",
+      "ikon": "fa-solid fa-drumstick-bite",
+      "contoh": "ayam / ikan / lele / daging / telur"
+    },
+    {
+      "key": "protein_nabati",
+      "label": "Protein Nabati",
+      "ikon": "fa-solid fa-seedling",
+      "contoh": "tahu / tempe / kacang"
+    },
+    {
+      "key": "sayur",
+      "label": "Sayur / Susu",
+      "ikon": "fa-solid fa-carrot",
+      "contoh": "sayur, atau susu sebagai pengganti"
+    },
+    {
+      "key": "buah",
+      "label": "Buah",
+      "ikon": "fa-solid fa-apple-whole",
+      "contoh": "buah segar"
+    }
+  ],
   "komponen_gizi": [
     {
       "key": "kalori",
@@ -37,13 +69,36 @@
     {
       "tanggal": "2026-11-30",
       "menu": [
-        "Nasi putih",
-        "Chicken krispy lada hitam",
-        "Tahu goreng",
-        "Kol rebus timun",
+        "Nasi Putih",
+        "Chicken Krispy Lada Hitam",
+        "Tahu Goreng",
+        "Kol Rebus Timun",
         "Semangka"
       ],
-      "komposisi": "Nasi putih + ayam + tahu + kol & timun + semangka",
+      "komponen": {
+        "karbohidrat": {
+          "nama": "Nasi Putih",
+          "bahan": "Nasi Putih"
+        },
+        "protein_hewani": {
+          "nama": "Chicken Krispy Lada Hitam",
+          "bahan": "Ayam"
+        },
+        "protein_nabati": {
+          "nama": "Tahu Goreng",
+          "bahan": "Tahu"
+        },
+        "sayur": {
+          "nama": "Kol Rebus Timun",
+          "bahan": "Kol & Timun"
+        },
+        "buah": {
+          "nama": "Semangka",
+          "bahan": "Semangka"
+        }
+      },
+      "pelengkap": [],
+      "komposisi": "Nasi Putih + Ayam + Tahu + Kol & Timun + Semangka",
       "gizi": {
         "porsi_kecil": {
           "kalori": 535.9,
@@ -58,6 +113,213 @@
           "lemak": 30.4,
           "karbohidrat": 59.4,
           "serat": 7.7
+        }
+      },
+      "catatan": ""
+    },
+    {
+      "tanggal": "2026-11-27",
+      "menu": [
+        "Jasuke",
+        "Telur Ceplok",
+        "Tahu Goreng Domino Sambal Kecap",
+        "Selada & Timun",
+        "Semangka",
+        "Saos Sachet"
+      ],
+      "komponen": {
+        "karbohidrat": {
+          "nama": "Jasuke",
+          "bahan": "Jasuke"
+        },
+        "protein_hewani": {
+          "nama": "Telur Ceplok",
+          "bahan": "Telur"
+        },
+        "protein_nabati": {
+          "nama": "Tahu Goreng Domino Sambal Kecap",
+          "bahan": "Tahu"
+        },
+        "sayur": {
+          "nama": "Selada & Timun",
+          "bahan": "Selada & Timun"
+        },
+        "buah": {
+          "nama": "Semangka",
+          "bahan": "Semangka"
+        }
+      },
+      "pelengkap": [
+        "Saos Sachet"
+      ],
+      "komposisi": "Jasuke + Telur + Tahu + Selada & Timun + Semangka",
+      "gizi": {
+        "porsi_kecil": {
+          "kalori": 379.9,
+          "protein": 15.7,
+          "lemak": 21.1,
+          "karbohidrat": 37.9,
+          "serat": 2.8
+        },
+        "porsi_besar": {
+          "kalori": 402.5,
+          "protein": 16.6,
+          "lemak": 21.4,
+          "karbohidrat": 43.4,
+          "serat": 4.8
+        }
+      },
+      "catatan": ""
+    },
+    {
+      "tanggal": "2026-11-26",
+      "menu": [
+        "Nasi Putih",
+        "Ikan Lele Sambal Lamongan",
+        "Kacang Tanah Goreng",
+        "Tumis Kol & Kacang Panjang",
+        "Anggur Merah"
+      ],
+      "komponen": {
+        "karbohidrat": {
+          "nama": "Nasi Putih",
+          "bahan": "Nasi Putih"
+        },
+        "protein_hewani": {
+          "nama": "Ikan Lele Sambal Lamongan",
+          "bahan": "Ikan Lele"
+        },
+        "protein_nabati": {
+          "nama": "Kacang Tanah Goreng",
+          "bahan": "Kacang Tanah"
+        },
+        "sayur": {
+          "nama": "Tumis Kol & Kacang Panjang",
+          "bahan": "Kol & Kacang Panjang"
+        },
+        "buah": {
+          "nama": "Anggur Merah",
+          "bahan": "Anggur Merah"
+        }
+      },
+      "pelengkap": [],
+      "komposisi": "Nasi Putih + Ikan Lele + Kacang Tanah + Kol & Kacang Panjang + Anggur Merah",
+      "gizi": {
+        "porsi_kecil": {
+          "kalori": 399.6,
+          "protein": 12.9,
+          "lemak": 23.8,
+          "karbohidrat": 35.5,
+          "serat": 2.9
+        },
+        "porsi_besar": {
+          "kalori": 509.7,
+          "protein": 18.4,
+          "lemak": 26.8,
+          "karbohidrat": 50.6,
+          "serat": 3.5
+        }
+      },
+      "catatan": ""
+    },
+    {
+      "tanggal": "2026-11-25",
+      "menu": [
+        "Nasi Putih",
+        "Chicken PopCorn",
+        "Tahu Bacem",
+        "Kol Rebus & Timun",
+        "Kelengkeng"
+      ],
+      "komponen": {
+        "karbohidrat": {
+          "nama": "Nasi Putih",
+          "bahan": "Nasi Putih"
+        },
+        "protein_hewani": {
+          "nama": "Chicken PopCorn",
+          "bahan": "Ayam"
+        },
+        "protein_nabati": {
+          "nama": "Tahu Bacem",
+          "bahan": "Tahu"
+        },
+        "sayur": {
+          "nama": "Kol Rebus & Timun",
+          "bahan": "Kol & Timun"
+        },
+        "buah": {
+          "nama": "Kelengkeng",
+          "bahan": "Kelengkeng"
+        }
+      },
+      "pelengkap": [],
+      "komposisi": "Nasi Putih + Ayam + Tahu + Kol & Timun + Kelengkeng",
+      "gizi": {
+        "porsi_kecil": {
+          "kalori": 507,
+          "protein": 19,
+          "lemak": 28.1,
+          "karbohidrat": 46,
+          "serat": 8.1
+        },
+        "porsi_besar": {
+          "kalori": 600.5,
+          "protein": 22.9,
+          "lemak": 30.1,
+          "karbohidrat": 60.3,
+          "serat": 8.3
+        }
+      },
+      "catatan": ""
+    },
+    {
+      "tanggal": "2026-11-24",
+      "menu": [
+        "Nasi Putih",
+        "Telur Balado",
+        "Tempe Mendoan",
+        "Susu Fullcream",
+        "Pisang"
+      ],
+      "komponen": {
+        "karbohidrat": {
+          "nama": "Nasi Putih",
+          "bahan": "Nasi Putih"
+        },
+        "protein_hewani": {
+          "nama": "Telur Balado",
+          "bahan": "Telur"
+        },
+        "protein_nabati": {
+          "nama": "Tempe Mendoan",
+          "bahan": "Tempe"
+        },
+        "sayur": {
+          "nama": "Susu Fullcream",
+          "bahan": "Susu Fullcream"
+        },
+        "buah": {
+          "nama": "Pisang",
+          "bahan": "Pisang"
+        }
+      },
+      "pelengkap": [],
+      "komposisi": "Nasi Putih + Telur + Tempe + Susu Fullcream + Pisang",
+      "gizi": {
+        "porsi_kecil": {
+          "kalori": 469,
+          "protein": 18.9,
+          "lemak": 24.3,
+          "karbohidrat": 56.1,
+          "serat": 2.1
+        },
+        "porsi_besar": {
+          "kalori": 479.5,
+          "protein": 23,
+          "lemak": 14.9,
+          "karbohidrat": 63.6,
+          "serat": 2.3
         }
       },
       "catatan": ""

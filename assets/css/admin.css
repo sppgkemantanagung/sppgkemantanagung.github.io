@@ -66,3 +66,70 @@
   .admin-side { width: 100%; position: static; }
   .admin-nav { flex-direction: row; overflow-x: auto; flex-wrap: nowrap; }
 }
+
+/* ---------- Umum tambahan ---------- */
+.min-w-0 { min-width: 0; }
+.not-italic { font-style: normal; }
+.summary-tile.tile-warn { border-color: var(--bgn-accent); background: #fff8e1; }
+.toolbar .form-control, .toolbar .form-select { background: #fff; }
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable i { opacity: .6; font-size: .75em; margin-left: 2px; }
+th.sortable:hover i { opacity: 1; }
+.table-admin tfoot th { background: var(--bgn-light); color: var(--bgn-primary); }
+.form-heading {
+  font-weight: 800; color: var(--bgn-primary); border-top: 1px dashed var(--bgn-border);
+  padding-top: 14px; margin-top: 4px; margin-bottom: 4px;
+}
+
+/* ---------- Form menu (asisten) ---------- */
+.mf-section { margin-bottom: 22px; }
+.mf-title { font-weight: 800; color: var(--bgn-primary); margin-bottom: 10px; display: flex; align-items: center; }
+.mf-step {
+  width: 26px; height: 26px; border-radius: 50%; background: var(--bgn-primary); color: #fff;
+  display: inline-flex; align-items: center; justify-content: center; font-size: .8rem; margin-right: 10px; flex-shrink: 0;
+}
+.mf-hari { font-weight: 700; color: var(--bgn-secondary); }
+.mf-slot {
+  display: flex; gap: 12px; align-items: flex-start; padding: 12px; margin-bottom: 8px;
+  border: 1px solid var(--bgn-border); border-radius: 12px; background: #fff;
+}
+.mf-slot:focus-within { border-color: var(--bgn-secondary); box-shadow: 0 0 0 3px rgba(22, 102, 197, .12); }
+.mf-slot-icon {
+  width: 40px; height: 40px; border-radius: 10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+  background: var(--bgn-light); color: var(--bgn-primary); font-size: 1.1rem;
+}
+.mf-slot-label { font-weight: 700; font-size: .9rem; margin-bottom: 6px; }
+.mf-slot-label small { font-weight: 400; color: var(--bgn-muted); margin-left: 4px; }
+.mf-calc td { font-size: .85rem; color: var(--bgn-muted); background: var(--bgn-light) !important; }
+.mf-side { position: sticky; top: 0; display: flex; flex-direction: column; gap: 12px; }
+.mf-card { background: var(--bgn-light); border-radius: 12px; padding: 14px; }
+.mf-card-title { font-weight: 800; color: var(--bgn-primary); margin-bottom: 8px; font-size: .95rem; }
+.mf-match { background: #fff; border: 1px solid var(--bgn-border); border-radius: 10px; padding: 10px; margin-bottom: 8px; }
+.mf-match.exact { border-color: var(--bgn-success); box-shadow: 0 0 0 2px rgba(31, 157, 85, .15); }
+.mf-checks { list-style: none; padding: 0; margin: 0; font-size: .85rem; }
+.mf-checks li { display: flex; gap: 8px; padding: 4px 0; }
+.mf-checks li i { margin-top: 3px; }
+.mf-prev-date { font-weight: 800; color: var(--bgn-primary); margin-bottom: 6px; font-size: .9rem; }
+.mf-prev-list { list-style: none; padding: 0; margin: 0 0 8px; }
+.mf-prev-list li { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px dashed var(--bgn-border); font-size: .88rem; font-weight: 600; }
+.mf-prev-list li i { width: 18px; color: var(--bgn-secondary); }
+.mf-prev-list li small { margin-left: auto; color: var(--bgn-muted); font-weight: 400; font-size: .75rem; }
+.mf-prev-gizi { display: grid; gap: 2px; font-size: .8rem; }
+.mf-prev-gizi div { display: grid; grid-template-columns: 1fr 70px 70px; }
+.mf-prev-gizi b { text-align: right; color: var(--bgn-primary); }
+
+/* ---------- Informasi ---------- */
+.info-layout { display: grid; grid-template-columns: 220px 1fr; gap: 20px; align-items: start; }
+.info-nav { position: sticky; top: 90px; box-shadow: var(--shadow); }
+.info-nav .list-group-item { font-weight: 600; border-color: var(--bgn-border); }
+.info-nav .list-group-item.active { background: var(--bgn-primary); border-color: var(--bgn-primary); }
+.info-actions { position: sticky; bottom: 0; background: #fff; padding-top: 12px; border-top: 1px solid var(--bgn-border); display: flex; align-items: center; }
+.map-preview { height: 220px; border-radius: 12px; overflow: hidden; border: 1px solid var(--bgn-border); margin-bottom: 16px; }
+.map-preview iframe { width: 100%; height: 100%; border: 0; }
+
+@media (max-width: 991.98px) {
+  .info-layout { grid-template-columns: 1fr; }
+  .info-nav { position: static; flex-direction: row; overflow-x: auto; }
+  .info-nav .list-group-item { white-space: nowrap; }
+  .mf-side { position: static; }
+}
