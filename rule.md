@@ -13,6 +13,7 @@ Aturan ini wajib diikuti setiap kali menambah atau mengubah website, supaya kode
   | jQuery | 3.7.1 | DOM & AJAX (`$.getJSON`) |
   | Font Awesome | 6.5.2 | Ikon |
   | Google Fonts – Plus Jakarta Sans | – | Font utama |
+| SheetJS (xlsx) | 0.20.3 | Impor/ekspor Excel di admin panel (dimuat hanya saat dibutuhkan) |
 - Library baru boleh ditambah asal berbasis CDN dan tidak butuh build. Catat di tabel di atas.
 
 ## 2. Struktur folder
@@ -82,20 +83,20 @@ Penulisan gelar: `Nama, Gelar.` (contoh `Saripuddin, S.H.`).
 ```json
 { "nama": "Budi Santoso", "jabatan": "Kepala SPPG", "foto": "assets/img/staff/kepala.jpg", "moto": "Bekerja ikhlas, melayani dengan hati.", "deskripsi": "..." }
 ```
-`moto` opsional, tampil sebagai kutipan di kartu staff.
+`moto` opsional, tampil sebagai kutipan di kartu staff. Kartu staff bisa diklik untuk membuka modal profil (foto besar, moto, tugas).
 
 ### 3.3 `relawan.json` — relawan per tim
 
 Array tim. Jumlah relawan dan jumlah tim dihitung otomatis.
 Tim baku: Chef, Tim Persiapan, Tim Pengolahan, Tim Pemorsian, Tim Packing, Tim Cuci Ompreng, Distribusi / Sopir, Asisten Distribusi / Sopir, Keamanan, Kebersihan.
-Koordinator tim diletakkan **paling atas** dengan `"peran": "Koordinator"` (tampil sebagai label kuning). Anggota biasa: `"peran": ""`.
+Relawan **tidak memakai foto** (cukup inisial). Koordinator tim diletakkan **paling atas** dengan `"peran": "Koordinator"` (tampil sebagai label kuning). Anggota biasa: `"peran": ""`.
 
 ```json
 {
   "tim": "Driver",
   "ikon": "fa-solid fa-truck",
   "deskripsi": "Mengantar makanan ke sekolah tepat waktu.",
-  "anggota": [ { "nama": "Andi", "peran": "", "foto": "" } ]
+  "anggota": [ { "nama": "Andi", "peran": "" } ]
 }
 ```
 
@@ -117,7 +118,7 @@ Array lembaga. Angka di hero (penerima manfaat, jumlah sekolah, posyandu, relawa
 
 | Key | Keterangan |
 |---|---|
-| `batas_konsumsi` | Jam batas konsumsi, `"13:00"` |
+| `batas_konsumsi` | Batas jam per kelompok: `[{ "kelompok", "jam", "jenis": [jenis penerima], "ikon" }]`. Baku: PAUD/TK/SD 12:00, SMP/SMA 13:00, Posyandu (3B) 14:00 |
 | `zona_waktu` | Label zona, `"WIB"` (perhitungan selalu memakai waktu Asia/Jakarta) |
 | `pesan_peringatan` | Teks di bawah jam batas |
 | `aturan` | `[teks kecil, teks besar]` untuk banner bawah |
@@ -164,6 +165,8 @@ Aturan menu:
 |---|---|
 | `admin` | Menu & nilai gizi (dengan asisten: tempel tabel ahli gizi, isi otomatis dari riwayat, pemeriksaan) |
 | `superadmin` | Semua: menu, staff, relawan, sekolah & 3B, informasi, admin |
+
+**Impor / ekspor Excel** (tab Relawan dan Sekolah & 3B): unduh template (berisi data saat ini untuk update, atau kosong untuk data baru), isi di Excel, unggah `.xlsx/.xls/.csv`. Pratinjau (baru / diubah / dihapus / error) tampil sebelum disimpan. Pencocokan: penerima lewat `ID` (atau nama), relawan lewat `Tim + Nama`. Mode *Sinkron penuh* menghapus data yang tidak ada di file. Kolom yang tidak ada di file tidak diubah.
 
 Aturan keamanan:
 - **Token asli tidak boleh ditulis di file mana pun** di repo. Hanya bentuk terenkripsi di `admins.json`.

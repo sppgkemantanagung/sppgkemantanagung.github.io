@@ -262,3 +262,39 @@ a { color: var(--bgn-secondary); }
   font-size: .88rem; font-style: italic; color: var(--bgn-primary);
   background: var(--bgn-light); border-radius: 10px; padding: 8px 12px; margin: 0 0 10px;
 }
+
+/* ---------- Peringatan konsumsi per kelompok ---------- */
+.warning-card { display: block; }
+.warning-card > * + * { margin-top: 16px; }
+.warning-top { display: flex; align-items: center; gap: 16px; }
+.batas-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.batas-item {
+  border: 1px solid var(--bgn-border); border-radius: 12px; padding: 14px 16px; background: var(--bgn-light);
+}
+.batas-item.is-lewat { background: #fdeeee; border-color: #f3c1c1; }
+.batas-label { font-weight: 700; font-size: .9rem; color: var(--bgn-primary); }
+.batas-jam { font-size: 2rem; font-weight: 800; color: var(--bgn-danger); line-height: 1.2; }
+.batas-jam small { font-size: .9rem; font-weight: 700; }
+.batas-status { font-size: .8rem; font-weight: 700; margin-top: 4px; }
+.batas-status.aman { color: var(--bgn-success); }
+.batas-status.lewat { color: var(--bgn-danger); }
+.warning-msg { font-size: .9rem; font-weight: 600; color: var(--bgn-danger); }
+
+/* ---------- Staff: kartu bisa diklik + modal ---------- */
+.person-card { cursor: pointer; }
+.person-card:hover, .person-card:focus-visible { box-shadow: 0 14px 34px rgba(11, 58, 140, .18); outline: none; border-color: var(--bgn-secondary); }
+.person-more { font-size: .8rem; font-weight: 700; color: var(--bgn-secondary); margin-top: 6px; }
+.avatar.xl { width: 150px; height: 150px; font-size: 3rem; border-width: 6px; margin: 0 auto; }
+.staff-modal { border: 0; border-radius: var(--radius); overflow: hidden; text-align: center; }
+.staff-modal-head { background: linear-gradient(135deg, var(--bgn-primary-dark), var(--bgn-secondary)); padding: 32px 0 0; height: 140px; }
+.staff-modal-body { padding: 62px 28px 28px; }
+.staff-modal-close { position: absolute; top: 14px; right: 14px; z-index: 2; filter: invert(1); opacity: .9; }
+.staff-modal .person-moto { font-size: 1rem; margin: 6px 0 16px; }
+.staff-modal-desc { text-align: left; background: #fff; border: 1px solid var(--bgn-border); border-radius: 12px; padding: 14px 16px; color: var(--bgn-text); }
+.staff-modal-label { font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--bgn-muted); margin-bottom: 4px; }
+
+/* ---------- Relawan: layout masonry (tanpa ruang kosong) ---------- */
+.relawan-masonry { column-count: 3; column-gap: 24px; }
+.masonry-item { break-inside: avoid; margin-bottom: 24px; }
+@media (max-width: 991.98px) { .relawan-masonry { column-count: 2; } }
+@media (max-width: 575.98px) { .relawan-masonry { column-count: 1; } }

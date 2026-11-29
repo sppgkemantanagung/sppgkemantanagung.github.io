@@ -1,5 +1,32 @@
 {
-  "batas_konsumsi": "13:00",
+  "batas_konsumsi": [
+    {
+      "kelompok": "PAUD / TK / SD",
+      "jam": "12:00",
+      "jenis": [
+        "PAUD/KB/TK",
+        "SD/MI"
+      ],
+      "ikon": "fa-solid fa-child-reaching"
+    },
+    {
+      "kelompok": "SMP / SMA",
+      "jam": "13:00",
+      "jenis": [
+        "SMP",
+        "SMA"
+      ],
+      "ikon": "fa-solid fa-user-graduate"
+    },
+    {
+      "kelompok": "Posyandu (3B)",
+      "jam": "14:00",
+      "jenis": [
+        "Posyandu (3B)"
+      ],
+      "ikon": "fa-solid fa-person-breastfeeding"
+    }
+  ],
   "zona_waktu": "WIB",
   "pesan_peringatan": "Jika waktu konsumsi telah melebihi batas tersebut, KAMI MINTA TIDAK DIKONSUMSI!",
   "aturan": [

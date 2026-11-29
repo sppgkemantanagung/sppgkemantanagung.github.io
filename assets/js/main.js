@@ -117,15 +117,31 @@
 
   function renderStaff(list) {
     if (!list.length) return showError($('#daftarStaff'), 'Data staff belum tersedia.');
-    $('#daftarStaff').html(list.map(function (s) {
-      return '<div class="col-sm-6 col-lg-4 col-xl"><div class="card-bgn person-card">' +
+    $('#daftarStaff').html(list.map(function (s, i) {
+      return '<div class="col-sm-6 col-lg-4 col-xl"><div class="card-bgn person-card" role="button" tabindex="0" data-staff="' + i + '" aria-label="Lihat profil ' + esc(s.nama) + '">' +
         avatar(s.nama, s.foto) +
         '<div class="person-name">' + esc(s.nama) + '</div>' +
         '<div class="person-role">' + esc(s.jabatan) + '</div>' +
         (s.moto ? '<blockquote class="person-moto">“' + esc(s.moto) + '”</blockquote>' : '') +
-        (s.deskripsi ? '<p class="person-desc">' + esc(s.deskripsi) + '</p>' : '') +
+        '<div class="person-more">Lihat profil <i class="fa-solid fa-arrow-right ms-1"></i></div>' +
         '</div></div>';
     }).join(''));
+
+    function buka(i) {
+      var s = list[i];
+      $('#staffModalFoto').html(avatar(s.nama, s.foto, 'xl'));
+      $('#staffModalNama').text(s.nama);
+      $('#staffModalJabatan').text(s.jabatan);
+      $('#staffModalMoto').toggle(!!s.moto).text(s.moto ? '“' + s.moto + '”' : '');
+      $('#staffModalDesk').toggle(!!s.deskripsi).html(s.deskripsi
+        ? '<div class="staff-modal-label">Tugas & tanggung jawab</div><p class="mb-0">' + esc(s.deskripsi) + '</p>' : '');
+      bootstrap.Modal.getOrCreateInstance('#staffModal').show();
+    }
+    $('#daftarStaff').off('click keydown')
+      .on('click', '[data-staff]', function () { buka(+$(this).data('staff')); })
+      .on('keydown', '[data-staff]', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); buka(+$(this).data('staff')); }
+      });
   }
 
   /* ---------------- Relawan ---------------- */
@@ -136,12 +152,12 @@
     $('#daftarRelawan').html(tim.map(function (t) {
       var anggota = t.anggota || [];
       total += anggota.length;
-      return '<div class="col-md-6 col-lg-4"><div class="card-bgn h-100">' +
+      return '<div class="masonry-item"><div class="card-bgn">' +
         '<div class="team-head"><div class="team-icon"><i class="' + esc(t.ikon || 'fa-solid fa-users') + '"></i></div>' +
         '<div><h3 class="team-name h6">' + esc(t.tim) + '</h3><div class="team-count">' + anggota.length + ' orang</div></div></div>' +
         (t.deskripsi ? '<p class="team-desc">' + esc(t.deskripsi) + '</p>' : '') +
         '<ul class="member-list">' + anggota.map(function (m) {
-          return '<li>' + avatar(m.nama, m.foto, 'sm') + '<span>' + esc(m.nama) + '</span>' +
+          return '<li>' + avatar(m.nama, '', 'sm') + '<span>' + esc(m.nama) + '</span>' +
             (m.peran ? '<span class="member-badge">' + esc(m.peran) + '</span>' : '') + '</li>';
         }).join('') + '</ul></div></div>';
     }).join(''));
@@ -238,22 +254,34 @@
     }).join(''));
   }
 
+  // Daftar batas konsumsi per kelompok (mendukung format lama: string "13:00")
+  function daftarBatas() {
+    var b = menuData.batas_konsumsi;
+    if (Array.isArray(b)) return b;
+    return [{ kelompok: 'Semua penerima', jam: b || '13:00', ikon: 'fa-regular fa-clock' }];
+  }
+
   function updateStatusKonsumsi(item) {
-    var $pill = $('#statusKonsumsi');
-    if (!item || item.tanggal !== todayWIB()) { $pill.addClass('d-none'); return; }
+    var hariIni = item && item.tanggal === todayWIB();
+    var zona = menuData.zona_waktu || 'WIB';
+    var now = nowMinutesWIB();
 
-    var batas = String(menuData.batas_konsumsi || '13:00').split(':');
-    var batasMenit = parseInt(batas[0], 10) * 60 + parseInt(batas[1] || 0, 10);
-    var sisa = batasMenit - nowMinutesWIB();
-
-    $pill.removeClass('d-none aman lewat');
-    if (sisa > 0) {
-      var jam = Math.floor(sisa / 60), menit = sisa % 60;
-      $pill.addClass('aman').html('<i class="fa-solid fa-circle-check me-1"></i>Aman dikonsumsi · sisa ' +
-        (jam ? jam + ' jam ' : '') + menit + ' menit');
-    } else {
-      $pill.addClass('lewat').html('<i class="fa-solid fa-ban me-1"></i>Batas waktu konsumsi terlewati');
-    }
+    $('#batasKelompok').html(daftarBatas().map(function (b) {
+      var p = String(b.jam || '13:00').split(':');
+      var sisa = parseInt(p[0], 10) * 60 + parseInt(p[1] || 0, 10) - now;
+      var status = '';
+      if (hariIni) {
+        if (sisa > 0) {
+          var jam = Math.floor(sisa / 60), menit = sisa % 60;
+          status = '<div class="batas-status aman"><i class="fa-solid fa-circle-check me-1"></i>Aman · sisa ' + (jam ? jam + ' j ' : '') + menit + ' m</div>';
+        } else {
+          status = '<div class="batas-status lewat"><i class="fa-solid fa-ban me-1"></i>Lewat batas — jangan dikonsumsi</div>';
+        }
+      }
+      return '<div class="batas-item' + (hariIni && sisa <= 0 ? ' is-lewat' : '') + '">' +
+        '<div class="batas-label"><i class="' + esc(b.ikon || 'fa-regular fa-clock') + ' me-2"></i>' + esc(b.kelompok) + '</div>' +
+        '<div class="batas-jam">' + esc(b.jam) + ' <small>' + esc(zona) + '</small></div>' + status + '</div>';
+    }).join(''));
   }
 
   function tampilkanMenu(item) {
@@ -293,9 +321,8 @@
       return a.tanggal < b.tanggal ? 1 : -1; // terbaru di atas
     });
 
-    $('#batasJam').text(data.batas_konsumsi || '13:00');
-    $('#zonaWaktu').text(data.zona_waktu || 'WIB');
-    $('#pesanPeringatan').text(data.pesan_peringatan || '');
+    $('#pesanPeringatan').toggle(!!data.pesan_peringatan)
+      .html(data.pesan_peringatan ? '<i class="fa-solid fa-triangle-exclamation me-2"></i>' + esc(data.pesan_peringatan) : '');
 
     var aturan = data.aturan || [];
     $('#aturanTeks').html(

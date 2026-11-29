@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
   <!-- Style proyek -->
-  <link rel="stylesheet" href="assets/css/style.css?v=20261130-2">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261130-3">
 </head>
 <body data-bs-spy="scroll" data-bs-target="#mainNav" data-bs-offset="80">
 
@@ -88,13 +88,15 @@
 
         <!-- Peringatan masa konsumsi -->
         <div id="peringatan" class="warning-card mb-4">
-          <div class="warning-icon"><i class="fa-regular fa-clock"></i></div>
-          <div class="flex-grow-1">
-            <div class="warning-title">Peringatan Masa Konsumsi</div>
-            <div>Konsumsi sebelum jam <strong class="warning-time"><span id="batasJam">13:00</span> <span id="zonaWaktu">WIB</span></strong></div>
-            <div id="pesanPeringatan" class="small mt-1"></div>
+          <div class="warning-top">
+            <div class="warning-icon"><i class="fa-regular fa-clock"></i></div>
+            <div class="flex-grow-1">
+              <div class="warning-title">Peringatan Masa Konsumsi</div>
+              <div class="small">Konsumsi sebelum jam berikut sesuai kelompok penerima:</div>
+            </div>
           </div>
-          <div id="statusKonsumsi" class="status-pill d-none"></div>
+          <div id="batasKelompok" class="batas-grid"></div>
+          <div id="pesanPeringatan" class="warning-msg"></div>
         </div>
 
         <div class="row g-4">
@@ -191,7 +193,7 @@
           <h2 class="section-title">Relawan</h2>
           <p class="section-sub">Total <strong id="totalRelawan">0</strong> relawan dalam <strong id="totalTim">0</strong> tim kerja.</p>
         </div>
-        <div id="daftarRelawan" class="row g-4"></div>
+        <div id="daftarRelawan" class="relawan-masonry"></div>
       </div>
     </section>
 
@@ -237,11 +239,27 @@
     </div>
   </footer>
 
+  <!-- Modal detail staff -->
+  <div class="modal fade" id="staffModal" tabindex="-1" aria-labelledby="staffModalNama" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content staff-modal">
+        <button type="button" class="btn-close staff-modal-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+        <div class="staff-modal-head"><div id="staffModalFoto"></div></div>
+        <div class="staff-modal-body">
+          <h3 id="staffModalNama" class="person-name h4"></h3>
+          <div id="staffModalJabatan" class="person-role"></div>
+          <blockquote id="staffModalMoto" class="person-moto"></blockquote>
+          <div id="staffModalDesk" class="staff-modal-desc"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <a href="#beranda" id="toTop" class="to-top" aria-label="Kembali ke atas"><i class="fa-solid fa-arrow-up"></i></a>
 
   <!-- Script -->
   <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="assets/js/main.js?v=20261130-2"></script>
+  <script src="assets/js/main.js?v=20261130-3"></script>
 </body>
 </html>

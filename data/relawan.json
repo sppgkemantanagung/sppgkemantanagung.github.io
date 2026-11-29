@@ -4,7 +4,10 @@
     "ikon": "fa-solid fa-kitchen-set",
     "deskripsi": "Memimpin proses memasak sesuai resep dan standar menu.",
     "anggota": [
-      { "nama": "Rosi Purwanti", "peran": "", "foto": "" }
+      {
+        "nama": "Rosi Purwanti",
+        "peran": ""
+      }
     ]
   },
   {
@@ -12,14 +15,38 @@
     "ikon": "fa-solid fa-carrot",
     "deskripsi": "Menerima, mencuci, dan menyiapkan bahan baku.",
     "anggota": [
-      { "nama": "Etika Amalia", "peran": "Koordinator", "foto": "" },
-      { "nama": "Maria Anggela", "peran": "", "foto": "" },
-      { "nama": "Wira Efrianti", "peran": "", "foto": "" },
-      { "nama": "Tanti Noviora", "peran": "", "foto": "" },
-      { "nama": "Eja Dinata", "peran": "", "foto": "" },
-      { "nama": "Yolita Osiska", "peran": "", "foto": "" },
-      { "nama": "Sandi Siska", "peran": "", "foto": "" },
-      { "nama": "Pilda Suciana", "peran": "", "foto": "" }
+      {
+        "nama": "Etika Amalia",
+        "peran": "Koordinator"
+      },
+      {
+        "nama": "Maria Anggela",
+        "peran": ""
+      },
+      {
+        "nama": "Wira Efrianti",
+        "peran": ""
+      },
+      {
+        "nama": "Tanti Noviora",
+        "peran": ""
+      },
+      {
+        "nama": "Eja Dinata",
+        "peran": ""
+      },
+      {
+        "nama": "Yolita Osiska",
+        "peran": ""
+      },
+      {
+        "nama": "Sandi Siska",
+        "peran": ""
+      },
+      {
+        "nama": "Pilda Suciana",
+        "peran": ""
+      }
     ]
   },
   {
@@ -27,15 +54,42 @@
     "ikon": "fa-solid fa-fire-burner",
     "deskripsi": "Mengolah bahan menjadi hidangan siap saji.",
     "anggota": [
-      { "nama": "Wela Trisyanti", "peran": "Koordinator", "foto": "" },
-      { "nama": "Beti Sus Endang", "peran": "", "foto": "" },
-      { "nama": "Elisa Efrianti", "peran": "", "foto": "" },
-      { "nama": "Maryamah", "peran": "", "foto": "" },
-      { "nama": "Zal Pidra", "peran": "", "foto": "" },
-      { "nama": "Rohul Idman Pranata", "peran": "", "foto": "" },
-      { "nama": "Ilham Pratama", "peran": "", "foto": "" },
-      { "nama": "Imam Alvis Putra", "peran": "", "foto": "" },
-      { "nama": "Depaldo Saputra", "peran": "", "foto": "" }
+      {
+        "nama": "Wela Trisyanti",
+        "peran": "Koordinator"
+      },
+      {
+        "nama": "Beti Sus Endang",
+        "peran": ""
+      },
+      {
+        "nama": "Elisa Efrianti",
+        "peran": ""
+      },
+      {
+        "nama": "Maryamah",
+        "peran": ""
+      },
+      {
+        "nama": "Zal Pidra",
+        "peran": ""
+      },
+      {
+        "nama": "Rohul Idman Pranata",
+        "peran": ""
+      },
+      {
+        "nama": "Ilham Pratama",
+        "peran": ""
+      },
+      {
+        "nama": "Imam Alvis Putra",
+        "peran": ""
+      },
+      {
+        "nama": "Depaldo Saputra",
+        "peran": ""
+      }
     ]
   },
   {
@@ -43,11 +97,26 @@
     "ikon": "fa-solid fa-bowl-rice",
     "deskripsi": "Memorsikan makanan ke ompreng sesuai takaran gizi.",
     "anggota": [
-      { "nama": "Santi Elya", "peran": "Koordinator", "foto": "" },
-      { "nama": "Azni Anggraini", "peran": "", "foto": "" },
-      { "nama": "Pitra Yani", "peran": "", "foto": "" },
-      { "nama": "Silviana Utami", "peran": "", "foto": "" },
-      { "nama": "Epin Putra", "peran": "", "foto": "" }
+      {
+        "nama": "Santi Elya",
+        "peran": "Koordinator"
+      },
+      {
+        "nama": "Azni Anggraini",
+        "peran": ""
+      },
+      {
+        "nama": "Pitra Yani",
+        "peran": ""
+      },
+      {
+        "nama": "Silviana Utami",
+        "peran": ""
+      },
+      {
+        "nama": "Epin Putra",
+        "peran": ""
+      }
     ]
   },
   {
@@ -55,8 +124,14 @@
     "ikon": "fa-solid fa-box",
     "deskripsi": "Mengemas dan menyiapkan ompreng untuk didistribusikan.",
     "anggota": [
-      { "nama": "Franka Dejuritama", "peran": "", "foto": "" },
-      { "nama": "Aldi Randa Putra", "peran": "", "foto": "" }
+      {
+        "nama": "Franka Dejuritama",
+        "peran": ""
+      },
+      {
+        "nama": "Aldi Randa Putra",
+        "peran": ""
+      }
     ]
   },
   {
@@ -64,18 +139,54 @@
     "ikon": "fa-solid fa-soap",
     "deskripsi": "Mencuci dan mensterilkan ompreng serta peralatan dapur.",
     "anggota": [
-      { "nama": "Merlin Dewita", "peran": "Koordinator", "foto": "" },
-      { "nama": "Iis Karlina", "peran": "", "foto": "" },
-      { "nama": "Heri Maria", "peran": "", "foto": "" },
-      { "nama": "Ifdal Saputra", "peran": "", "foto": "" },
-      { "nama": "Neno Irawan", "peran": "", "foto": "" },
-      { "nama": "Renaldo", "peran": "", "foto": "" },
-      { "nama": "Maya Epitriningsih", "peran": "", "foto": "" },
-      { "nama": "Meni Aniska", "peran": "", "foto": "" },
-      { "nama": "Novita Sari", "peran": "", "foto": "" },
-      { "nama": "Satrio Jayo", "peran": "", "foto": "" },
-      { "nama": "Iil Kusnaini", "peran": "", "foto": "" },
-      { "nama": "Hespio Septiawan", "peran": "", "foto": "" }
+      {
+        "nama": "Merlin Dewita",
+        "peran": "Koordinator"
+      },
+      {
+        "nama": "Iis Karlina",
+        "peran": ""
+      },
+      {
+        "nama": "Heri Maria",
+        "peran": ""
+      },
+      {
+        "nama": "Ifdal Saputra",
+        "peran": ""
+      },
+      {
+        "nama": "Neno Irawan",
+        "peran": ""
+      },
+      {
+        "nama": "Renaldo",
+        "peran": ""
+      },
+      {
+        "nama": "Maya Epitriningsih",
+        "peran": ""
+      },
+      {
+        "nama": "Meni Aniska",
+        "peran": ""
+      },
+      {
+        "nama": "Novita Sari",
+        "peran": ""
+      },
+      {
+        "nama": "Satrio Jayo",
+        "peran": ""
+      },
+      {
+        "nama": "Iil Kusnaini",
+        "peran": ""
+      },
+      {
+        "nama": "Hespio Septiawan",
+        "peran": ""
+      }
     ]
   },
   {
@@ -83,8 +194,14 @@
     "ikon": "fa-solid fa-truck",
     "deskripsi": "Mengantar makanan ke sekolah tepat waktu.",
     "anggota": [
-      { "nama": "Rusti Nasrul", "peran": "", "foto": "" },
-      { "nama": "Aan Sapriadi", "peran": "", "foto": "" }
+      {
+        "nama": "Rusti Nasrul",
+        "peran": ""
+      },
+      {
+        "nama": "Aan Sapriadi",
+        "peran": ""
+      }
     ]
   },
   {
@@ -92,8 +209,14 @@
     "ikon": "fa-solid fa-people-carry-box",
     "deskripsi": "Membantu bongkar muat dan serah terima makanan.",
     "anggota": [
-      { "nama": "Mf. Sufrayoga", "peran": "", "foto": "" },
-      { "nama": "Yogi Dwi Pratama", "peran": "", "foto": "" }
+      {
+        "nama": "Mf. Sufrayoga",
+        "peran": ""
+      },
+      {
+        "nama": "Yogi Dwi Pratama",
+        "peran": ""
+      }
     ]
   },
   {
@@ -101,8 +224,14 @@
     "ikon": "fa-solid fa-shield-halved",
     "deskripsi": "Menjaga keamanan area dapur dan lingkungan SPPG.",
     "anggota": [
-      { "nama": "Hengki Septiawan", "peran": "", "foto": "" },
-      { "nama": "M. Azani Febrian", "peran": "", "foto": "" }
+      {
+        "nama": "Hengki Septiawan",
+        "peran": ""
+      },
+      {
+        "nama": "M. Azani Febrian",
+        "peran": ""
+      }
     ]
   },
   {
@@ -110,7 +239,10 @@
     "ikon": "fa-solid fa-broom",
     "deskripsi": "Menjaga kebersihan seluruh area SPPG.",
     "anggota": [
-      { "nama": "Novia Sari", "peran": "", "foto": "" }
+      {
+        "nama": "Novia Sari",
+        "peran": ""
+      }
     ]
   }
 ]

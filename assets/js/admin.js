@@ -443,6 +443,7 @@
     $m.find('.modal-body').off().html(opts.html);
     $m.find('.form-error').addClass('d-none');
     modalSubmit = opts.onSubmit;
+    $m.find('[type=submit]').html('<i class="fa-solid ' + (opts.submitIcon || 'fa-floppy-disk') + ' me-1"></i>' + esc(opts.submitLabel || 'Simpan'));
     if (opts.onMount) opts.onMount($m.find('.modal-body'));
     modal.show();
   }
@@ -672,42 +673,125 @@
 
   var menuFilter = '';
 
+  // Chip menu berwarna per komponen
+  function chipsMenu(e) {
+    var s = strukturEntri(e), KM = komponenMenu();
+    return KM.filter(function (k) { return s.komponen[k.key]; }).map(function (k) {
+      return '<span class="chip chip-' + esc(k.key) + '" title="' + esc(k.label) + '"><i class="' + esc(k.ikon) + '"></i>' + esc(s.komponen[k.key].nama) + '</span>';
+    }).concat(s.pelengkap.map(function (p) {
+      return '<span class="chip chip-pelengkap" title="Pelengkap"><i class="fa-solid fa-plus"></i>' + esc(p) + '</span>';
+    })).join('');
+  }
+
+  function hariKerjaKeDepan(n) {
+    var out = [], d = new Date(); d.setHours(0, 0, 0, 0);
+    while (out.length < n) {
+      if (d.getDay() !== 0 && d.getDay() !== 6) out.push(toISO(d));
+      d.setDate(d.getDate() + 1);
+    }
+    return out;
+  }
+
   function renderMenu($c) {
     var data = store.menu.data, today = todayISO();
-    var list = (data.daftar_menu || []).map(function (m, i) { return { m: m, i: i }; })
+    var semua = (data.daftar_menu || []).map(function (m, i) { return { m: m, i: i }; })
       .sort(function (a, b) { return a.m.tanggal < b.m.tanggal ? 1 : -1; });
-    var hariIni = list.filter(function (x) { return x.m.tanggal === today; })[0];
-    var akanDatang = list.filter(function (x) { return x.m.tanggal > today; }).length;
+    var perTanggal = {};
+    semua.forEach(function (x) { perTanggal[x.m.tanggal] = x; });
+    var hariIni = perTanggal[today];
+
+    // --- Kartu 1: menu hari ini
+    var kartuHariIni = '<div class="mcard ' + (hariIni ? '' : 'mcard-warn') + '">' +
+      '<div class="mcard-head"><span><i class="fa-regular fa-calendar-check me-2"></i>Menu Hari Ini</span><small>' + esc(formatTanggal(today)) + '</small></div>' +
+      (hariIni
+        ? '<div class="chips">' + chipsMenu(hariIni.m) + '</div>' +
+          '<div class="mcard-foot"><span>Kalori <b>' + formatAngka(getPath(hariIni.m, 'gizi.porsi_kecil.kalori'), true) + '</b> / <b>' +
+          formatAngka(getPath(hariIni.m, 'gizi.porsi_besar.kalori'), true) + '</b> kcal <small class="text-muted">(kecil / besar)</small></span>' +
+          '<button class="btn btn-sm btn-outline-primary" data-act="edit" data-i="' + hariIni.i + '"><i class="fa-solid fa-pen me-1"></i>Edit</button></div>'
+        : '<div class="mcard-empty"><i class="fa-solid fa-triangle-exclamation"></i><div><b>Belum ada menu untuk hari ini.</b><br><small>Website menampilkan menu terakhir sebagai gantinya.</small></div></div>' +
+          '<button class="btn btn-accent w-100 mt-2" data-isi="' + today + '"><i class="fa-solid fa-plus me-1"></i>Isi menu hari ini</button>') +
+      '</div>';
+
+    // --- Kartu 2: jadwal 5 hari kerja ke depan
+    var jadwal = hariKerjaKeDepan(6).filter(function (t) { return t > today; }).slice(0, 5);
+    var kosong = jadwal.filter(function (t) { return !perTanggal[t]; }).length;
+    var kartuJadwal = '<div class="mcard">' +
+      '<div class="mcard-head"><span><i class="fa-solid fa-calendar-week me-2"></i>5 Hari Kerja ke Depan</span>' +
+      '<small class="' + (kosong ? 'text-warning-emphasis fw-bold' : 'text-success fw-bold') + '">' + (kosong ? kosong + ' belum diisi' : 'Lengkap') + '</small></div>' +
+      '<ul class="jadwal">' + jadwal.map(function (t) {
+        var x = perTanggal[t];
+        var utama = x ? (getPath(strukturEntri(x.m), 'komponen.protein_hewani.nama') || (x.m.menu || [])[0] || '') : '';
+        return '<li class="' + (x ? 'ok' : 'kosong') + '"><span class="jadwal-tgl">' + esc(formatTanggal(t, true)) + '</span>' +
+          (x ? '<span class="jadwal-menu" title="' + esc((x.m.menu || []).join(', ')) + '"><i class="fa-solid fa-circle-check me-1"></i>' + esc(utama) + '</span>' +
+            '<button class="btn btn-link btn-sm p-0" data-act="edit" data-i="' + x.i + '">Edit</button>'
+            : '<span class="jadwal-menu text-muted">Belum ada menu</span><button class="btn btn-sm btn-outline-primary py-0" data-isi="' + t + '"><i class="fa-solid fa-plus"></i> Isi</button>') +
+          '</li>';
+      }).join('') + '</ul></div>';
+
+    // --- Kartu 3: ringkasan 30 hari terakhir
+    var batas30 = new Date(); batas30.setDate(batas30.getDate() - 30); var iso30 = toISO(batas30);
+    var bulanIni = semua.filter(function (x) { return x.m.tanggal >= iso30 && x.m.tanggal <= today; });
+    var rata = function (p) {
+      var v = bulanIni.map(function (x) { return +getPath(x.m, 'gizi.' + p + '.kalori') || 0; }).filter(Boolean);
+      return v.length ? v.reduce(function (a, b) { return a + b; }, 0) / v.length : 0;
+    };
+    var hitung = {};
+    bulanIni.forEach(function (x) {
+      var k = strukturEntri(x.m).komponen.protein_hewani;
+      var b = k && (k.bahan || k.nama);
+      if (b) hitung[b] = (hitung[b] || 0) + 1;
+    });
+    var protein = Object.keys(hitung).sort(function (a, b) { return hitung[b] - hitung[a]; }).slice(0, 3);
+    var kartuRingkas = '<div class="mcard">' +
+      '<div class="mcard-head"><span><i class="fa-solid fa-chart-simple me-2"></i>30 Hari Terakhir</span><small>' + semua.length + ' menu tersimpan</small></div>' +
+      '<div class="stat-row"><div><div class="stat-num">' + bulanIni.length + '</div><div class="stat-lbl">hari dilayani</div></div>' +
+      '<div><div class="stat-num">' + formatAngka(Math.round(rata('porsi_kecil'))) + '</div><div class="stat-lbl">rata² kcal kecil</div></div>' +
+      '<div><div class="stat-num">' + formatAngka(Math.round(rata('porsi_besar'))) + '</div><div class="stat-lbl">rata² kcal besar</div></div></div>' +
+      '<div class="small text-muted mt-2"><i class="fa-solid fa-drumstick-bite me-1"></i>Protein hewani tersering: ' +
+      (protein.length ? protein.map(function (p) { return '<b>' + esc(p) + '</b> (' + hitung[p] + '×)'; }).join(', ') : '–') + '</div></div>';
 
     $c.html(panelHead('Menu & Nilai Gizi', 'Satu tanggal = satu menu. Menu hari ini tampil otomatis di website.',
       '<button class="btn btn-primary-bgn btn-lg" id="btnAddMenu"><i class="fa-solid fa-plus me-1"></i>Tambah Menu</button>') +
-      '<div class="row g-2 mb-3">' +
-      '<div class="col-md-4"><div class="summary-tile ' + (hariIni ? '' : 'tile-warn') + '"><div class="lbl">Menu hari ini</div><div class="fw-bold">' +
-      (hariIni ? esc((hariIni.m.menu || []).slice(0, 3).join(', ')) + '…' : '<i class="fa-solid fa-triangle-exclamation me-1"></i>Belum diisi') + '</div></div></div>' +
-      '<div class="col-6 col-md-4"><div class="summary-tile"><div class="num">' + akanDatang + '</div><div class="lbl">Menu terjadwal ke depan</div></div></div>' +
-      '<div class="col-6 col-md-4"><div class="summary-tile"><div class="num">' + list.length + '</div><div class="lbl">Total riwayat menu</div></div></div></div>' +
-      '<div class="toolbar mb-2"><div class="input-group"><span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>' +
-      '<input type="search" class="form-control" id="menuCari" placeholder="Cari menu atau tanggal…" value="' + esc(menuFilter) + '"></div></div>' +
-      '<div class="table-wrap"><table class="table table-admin table-hover"><thead><tr><th>Tanggal</th><th>Menu</th><th class="text-end">Kalori K / B</th><th class="text-end">Aksi</th></tr></thead><tbody id="menuRows"></tbody></table></div>');
+      '<div class="row g-3 mb-4"><div class="col-xl-5">' + kartuHariIni + '</div><div class="col-md-6 col-xl-4">' + kartuJadwal + '</div><div class="col-md-6 col-xl-3">' + kartuRingkas + '</div></div>' +
+      '<div class="d-flex flex-wrap gap-2 align-items-center mb-3"><h3 class="h5 fw-800 mb-0 me-auto">Daftar Menu</h3>' +
+      '<div class="input-group" style="max-width:340px"><span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>' +
+      '<input type="search" class="form-control" id="menuCari" placeholder="Cari menu, bahan, atau tanggal…" value="' + esc(menuFilter) + '"></div></div>' +
+      '<div id="menuRows"></div>');
+
+    function kelompok(t) { return t > today ? 'Terjadwal' : t === today ? 'Hari Ini' : 'Riwayat'; }
 
     function rows() {
       var q = norm(menuFilter);
-      var r = list.filter(function (x) {
-        return !q || norm(x.m.tanggal + ' ' + formatTanggal(x.m.tanggal) + ' ' + (x.m.menu || []).join(' ')).indexOf(q) >= 0;
+      var r = semua.filter(function (x) {
+        return !q || norm([x.m.tanggal, formatTanggal(x.m.tanggal), (x.m.menu || []).join(' '), x.m.komposisi].join(' ')).indexOf(q) >= 0;
       });
-      $('#menuRows').html(r.length ? r.map(function (x) {
-        var g = x.m.gizi || {}, t = x.m.tanggal;
-        var badge = t === today ? '<span class="badge text-bg-success ms-1">Hari ini</span>' : t > today ? '<span class="badge text-bg-info ms-1">Terjadwal</span>' : '';
-        return '<tr><td class="text-nowrap">' + esc(formatTanggal(t)) + badge + '</td>' +
-          '<td>' + esc((x.m.menu || []).join(', ')) + '</td>' +
-          '<td class="text-end text-nowrap">' + formatAngka(getPath(g, 'porsi_kecil.kalori'), true) + ' / ' + formatAngka(getPath(g, 'porsi_besar.kalori'), true) + '</td>' +
-          '<td class="actions">' + actionBtns(x.i, { dup: true }) + '</td></tr>';
-      }).join('') : '<tr><td colspan="4" class="text-center text-muted p-4">Tidak ada menu yang cocok.</td></tr>');
+      if (!r.length) { $('#menuRows').html('<div class="text-center text-muted p-5 card-bgn">Tidak ada menu yang cocok.</div>'); return; }
+      var html = '', grupSebelum = '';
+      r.forEach(function (x) {
+        var t = x.m.tanggal, d = parseISO(t), g = x.m.gizi || {}, grup = kelompok(t);
+        if (grup !== grupSebelum) {
+          html += '<div class="mrow-group">' + grup + '</div>';
+          grupSebelum = grup;
+        }
+        var mk = function (p, k) { var v = getPath(g, p + '.' + k); return v == null ? '–' : formatAngka(v, true); };
+        html += '<div class="mrow ' + (t === today ? 'is-today' : t > today ? 'is-next' : '') + '">' +
+          '<div class="mrow-date"><span class="d-day">' + (d ? HARI[d.getDay()] : '') + '</span><span class="d-num">' + (d ? d.getDate() : '') + '</span>' +
+          '<span class="d-mon">' + (d ? d.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' }) : '') + '</span></div>' +
+          '<div class="mrow-menu"><div class="chips">' + chipsMenu(x.m) + '</div>' +
+          (x.m.catatan ? '<div class="small text-muted mt-1"><i class="fa-regular fa-note-sticky me-1"></i>' + esc(x.m.catatan) + '</div>' : '') + '</div>' +
+          '<div class="mrow-gizi"><table><thead><tr><th></th><th>Kecil</th><th>Besar</th></tr></thead><tbody>' +
+          '<tr><td>Kalori</td><td><b>' + mk('porsi_kecil', 'kalori') + '</b></td><td><b>' + mk('porsi_besar', 'kalori') + '</b></td></tr>' +
+          '<tr><td>Protein</td><td>' + mk('porsi_kecil', 'protein') + '</td><td>' + mk('porsi_besar', 'protein') + '</td></tr>' +
+          '</tbody></table></div>' +
+          '<div class="mrow-act">' + actionBtns(x.i, { dup: true }) + '</div></div>';
+      });
+      $('#menuRows').html(html);
     }
     rows();
 
     $c.find('#menuCari').on('input', function () { menuFilter = $(this).val(); rows(); });
     $c.find('#btnAddMenu').on('click', function () { menuForm(null); });
+    $c.on('click', '[data-isi]', function () { menuForm(null, { tanggal: $(this).data('isi') }); });
     $c.on('click', '[data-act]', run(async function () {
       var i = +$(this).data('i'), act = $(this).data('act');
       var item = data.daftar_menu[i];
@@ -1138,15 +1222,15 @@
   ];
   var ANGGOTA_FIELDS = [
     { name: 'nama', label: 'Nama', type: 'text', required: true },
-    { name: 'peran', label: 'Peran', type: 'select', options: [{ value: '', label: 'Anggota' }, { value: 'Koordinator', label: 'Koordinator' }] },
-    { name: 'foto', label: 'Foto', type: 'photo' }
+    { name: 'peran', label: 'Peran', type: 'select', options: [{ value: '', label: 'Anggota' }, { value: 'Koordinator', label: 'Koordinator' }] }
   ];
 
   function renderRelawan($c) {
     var data = store.relawan.data;
     var total = data.reduce(function (a, t) { return a + (t.anggota || []).length; }, 0);
     $c.html(panelHead('Relawan', 'Total <strong>' + total + '</strong> relawan dalam <strong>' + data.length + '</strong> tim.',
-      '<button class="btn btn-primary-bgn" id="btnAddTim"><i class="fa-solid fa-plus me-1"></i>Tambah Tim</button>') +
+      '<div class="d-flex gap-2"><button class="btn btn-outline-primary" id="btnImpor"><i class="fa-solid fa-file-excel me-1"></i>Impor / Ekspor Excel</button>' +
+      '<button class="btn btn-primary-bgn" id="btnAddTim"><i class="fa-solid fa-plus me-1"></i>Tambah Tim</button></div>') +
       data.map(function (t, ti) {
         var ang = t.anggota || [];
         return '<div class="card team-card mb-3"><div class="card-header">' +
@@ -1155,13 +1239,14 @@
           '<span class="actions" data-tim="' + ti + '">' + actionBtns(ti, { move: true }) +
           ' <button class="btn btn-primary-bgn btn-sm" data-act="addm" data-i="' + ti + '"><i class="fa-solid fa-user-plus me-1"></i>Anggota</button></span></div>' +
           '<ul class="list-group list-group-flush">' + (ang.length ? ang.map(function (m, mi) {
-            return '<li class="list-group-item d-flex align-items-center gap-2">' + thumbHtml(m.nama, m.foto) +
+            return '<li class="list-group-item d-flex align-items-center gap-2">' + thumbHtml(m.nama, '') +
               '<span class="me-auto">' + esc(m.nama) + (m.peran ? ' <span class="badge text-bg-warning">' + esc(m.peran) + '</span>' : '') + '</span>' +
               '<span class="actions" data-tim="' + ti + '" data-anggota="1">' + actionBtns(mi, { move: true }) + '</span></li>';
           }).join('') : '<li class="list-group-item text-muted small">Belum ada anggota.</li>') + '</ul></div>';
       }).join(''));
 
     $c.find('#btnAddTim').on('click', function () { timForm(null); });
+    $c.find('#btnImpor').on('click', function () { bukaImpor('relawan'); });
     $c.find('[data-act]').on('click', run(async function () {
       var $wrap = $(this).closest('[data-tim]');
       var ti = +$wrap.data('tim'), isAnggota = !!$wrap.data('anggota');
@@ -1209,8 +1294,7 @@
       fields: ANGGOTA_FIELDS,
       values: editing ? tim.anggota[mi] : {},
       onSubmit: async function (v) {
-        v.foto = await resolvePhoto(v.foto, 'relawan', v.nama);
-        var entry = { nama: v.nama, peran: v.peran || '', foto: v.foto };
+        var entry = { nama: v.nama, peran: v.peran || '' };
         var draft = clone(store.relawan.data);
         var ang = draft[ti].anggota = draft[ti].anggota || [];
         if (editing) ang[mi] = entry;
@@ -1260,7 +1344,7 @@
     ];
 
     $c.html(panelHead('Sekolah & 3B', 'Sekolah dan posyandu (3B: ibu hamil, ibu menyusui, balita) yang dijangkau.',
-      '<div class="d-flex gap-2"><button class="btn btn-outline-primary" id="btnCsv"><i class="fa-solid fa-file-csv me-1"></i>Unduh CSV</button>' +
+      '<div class="d-flex gap-2"><button class="btn btn-outline-primary" id="btnImpor"><i class="fa-solid fa-file-excel me-1"></i>Impor / Ekspor Excel</button>' +
       '<button class="btn btn-primary-bgn" id="btnAdd"><i class="fa-solid fa-plus me-1"></i>Tambah</button></div>') +
       '<div class="row g-2 mb-3">' + tiles.map(function (t) {
         return '<div class="col-md-4"><div class="summary-tile ' + (t.warn ? 'tile-warn' : '') + '"><div class="num">' + t.num + '</div><div class="lbl">' + esc(t.lbl) + '</div></div></div>';
@@ -1324,18 +1408,7 @@
       rows();
     });
     $c.find('#btnAdd').on('click', function () { penerimaForm(null); });
-    $c.find('#btnCsv').on('click', function () {
-      var cell = function (s) { return '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"'; };
-      var lines = [['No', 'Nama', 'Jenis', 'Porsi Kecil', 'Porsi Besar', 'Total', 'PIC Nama', 'PIC Jabatan', 'PIC HP'].map(cell).join(',')];
-      data.forEach(function (p, i) {
-        var c = pic[p.id] || {}, k = +p.porsi_kecil || 0, b = +p.porsi_besar || 0;
-        lines.push([i + 1, p.nama, p.jenis, k, b, k + b, c.nama, c.jabatan, c.hp].map(cell).join(','));
-      });
-      var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-      var a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = 'penerima-manfaat-' + todayISO() + '.csv';
-      a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-    });
+    $c.find('#btnImpor').on('click', function () { bukaImpor('penerima'); });
     $c.on('click', '[data-act]', run(async function () {
       var i = +$(this).data('i'), act = $(this).data('act'), p = data[i];
       if (act === 'edit') return penerimaForm(i);
@@ -1381,6 +1454,429 @@
           if (baru) pd[id] = baru; else delete pd[id];
           await savePic(pd, 'Update PIC ' + v.nama);
         }
+        modal.hide(); refresh();
+      }
+    });
+  }
+
+  /* =====================================================
+     Impor / ekspor Excel & CSV (SheetJS, dimuat hanya saat dibutuhkan)
+     - Template berisi data saat ini  -> untuk memperbarui data lama
+     - Template kosong                -> untuk menambah data baru
+     - Pratinjau perubahan ditampilkan sebelum disimpan
+     ===================================================== */
+
+  var XLSX_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+
+  function loadXLSX() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    busy(true, 'Memuat modul Excel…');
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = XLSX_URL;
+      s.onload = function () { busy(false); resolve(window.XLSX); };
+      s.onerror = function () { busy(false); reject(new Error('Gagal memuat modul Excel. Periksa koneksi internet.')); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function normKey(s) { return String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]/g, ''); }
+
+  var IMPOR = {
+    penerima: {
+      judul: 'Sekolah & 3B',
+      file: 'sekolah-3b',
+      cocok: 'kolom ID (atau Nama Lembaga bila ID kosong)',
+      kolom: [
+        { key: 'id', label: 'ID', alias: ['id'], lebar: 10, catatan: 'Jangan diubah. Kosongkan untuk data baru.' },
+        { key: 'nama', label: 'Nama Lembaga', alias: ['namalembaga', 'nama', 'namasekolah', 'lembaga'], lebar: 50, wajib: true },
+        { key: 'jenis', label: 'Jenis', alias: ['jenis', 'kategori'], lebar: 16, wajib: true, catatan: JENIS_PENERIMA.join(' / ') },
+        { key: 'porsi_kecil', label: 'Porsi Kecil', alias: ['porsikecil', 'kecil', 'pk'], lebar: 12, catatan: 'Angka' },
+        { key: 'porsi_besar', label: 'Porsi Besar', alias: ['porsibesar', 'besar', 'pb'], lebar: 12, catatan: 'Angka' },
+        { key: 'pic_nama', label: 'PIC Nama', alias: ['picnama', 'namapic'], lebar: 28, catatan: '1 orang per lembaga' },
+        { key: 'pic_jabatan', label: 'PIC Jabatan', alias: ['picjabatan', 'jabatanpic'], lebar: 24, catatan: 'Opsional, mis. Guru / Kader Posyandu' },
+        { key: 'pic_hp', label: 'PIC No HP', alias: ['picnohp', 'pichp', 'nohppic', 'nohp', 'hp', 'nomorhp', 'whatsapp', 'wa'], lebar: 18, teks: true, catatan: 'mis. 081234567890' }
+      ]
+    },
+    relawan: {
+      judul: 'Relawan',
+      file: 'relawan',
+      cocok: 'kombinasi Tim + Nama',
+      kolom: [
+        { key: 'tim', label: 'Tim', alias: ['tim', 'timkerja', 'bagian', 'divisi'], lebar: 30, wajib: true, catatan: 'Tim baru dibuat otomatis' },
+        { key: 'nama', label: 'Nama', alias: ['nama', 'namarelawan'], lebar: 34, wajib: true },
+        { key: 'peran', label: 'Peran', alias: ['peran', 'posisi', 'jabatan'], lebar: 16, catatan: 'Koordinator / kosong' }
+      ]
+    }
+  };
+
+  function barisSaatIni(jenis) {
+    if (jenis === 'penerima') {
+      var pic = store.pic.plain || {};
+      return store.penerima.data.map(function (p) {
+        var c = pic[p.id] || {};
+        return { id: p.id, nama: p.nama, jenis: p.jenis, porsi_kecil: p.porsi_kecil, porsi_besar: p.porsi_besar, pic_nama: c.nama, pic_jabatan: c.jabatan, pic_hp: c.hp };
+      });
+    }
+    var out = [];
+    store.relawan.data.forEach(function (t) {
+      (t.anggota || []).forEach(function (m) { out.push({ tim: t.tim, nama: m.nama, peran: m.peran }); });
+    });
+    return out;
+  }
+
+  async function unduhTemplate(jenis, isiData) {
+    var X = await loadXLSX(), cfg = IMPOR[jenis];
+    var aoa = [cfg.kolom.map(function (c) { return c.label; })];
+    if (isiData) {
+      barisSaatIni(jenis).forEach(function (r) {
+        aoa.push(cfg.kolom.map(function (c) { return r[c.key] == null ? '' : r[c.key]; }));
+      });
+    }
+    var ws = X.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = cfg.kolom.map(function (c) { return { wch: c.lebar }; });
+    // Kolom teks (No HP) diformat teks agar angka 0 di depan tidak hilang di Excel
+    var akhir = aoa.length + 300;
+    cfg.kolom.forEach(function (c, ci) {
+      if (!c.teks) return;
+      for (var r = 1; r < akhir; r++) {
+        var ref = X.utils.encode_cell({ r: r, c: ci });
+        var cell = ws[ref] || { v: '' };
+        ws[ref] = { t: 's', v: String(cell.v == null ? '' : cell.v), z: '@' };
+      }
+    });
+    ws['!ref'] = X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: akhir - 1, c: cfg.kolom.length - 1 } });
+    ws['!autofilter'] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 0, c: cfg.kolom.length - 1 } }) };
+
+    var petunjuk = [
+      ['PETUNJUK IMPOR — ' + cfg.judul.toUpperCase()],
+      [''],
+      ['1. Isi data di sheet "Data". Baris pertama (judul kolom) jangan diubah.'],
+      ['2. MENGUBAH data lama: pakai template "berisi data saat ini", ubah barisnya, lalu unggah kembali.'],
+      ['   Data dicocokkan lewat ' + cfg.cocok + '.'],
+      ['3. MENAMBAH data baru: tambahkan baris baru di bawah' + (jenis === 'penerima' ? ' dan biarkan kolom ID kosong.' : '.')],
+      ['4. Mode "Sinkron penuh" di admin panel akan MENGHAPUS data yang tidak ada di file. Mode default hanya menambah & memperbarui.'],
+      ['5. Simpan sebagai .xlsx (atau .csv), lalu unggah di admin panel. Perubahan ditampilkan dulu sebelum disimpan.'],
+      [''],
+      ['KOLOM', 'KETERANGAN']
+    ].concat(cfg.kolom.map(function (c) { return [c.label + (c.wajib ? ' (wajib)' : ''), c.catatan || '']; }));
+    if (jenis === 'penerima') {
+      petunjuk.push([''], ['Pilihan Jenis:']);
+      JENIS_PENERIMA.forEach(function (j) { petunjuk.push(['  ' + j]); });
+      petunjuk.push([''], ['⚠ File ini berisi nomor HP PIC. Simpan dengan aman dan jangan disebarkan.']);
+    } else {
+      petunjuk.push([''], ['Tim yang sudah ada:']);
+      store.relawan.data.forEach(function (t) { petunjuk.push(['  ' + t.tim]); });
+    }
+    var wsP = X.utils.aoa_to_sheet(petunjuk);
+    wsP['!cols'] = [{ wch: 34 }, { wch: 60 }];
+
+    var wb = X.utils.book_new();
+    X.utils.book_append_sheet(wb, ws, 'Data');
+    X.utils.book_append_sheet(wb, wsP, 'Petunjuk');
+    X.writeFile(wb, cfg.file + '-' + (isiData ? 'data' : 'template') + '-' + todayISO() + '.xlsx');
+  }
+
+  // Baca file Excel/CSV -> { rows, ada: {kolom yang ditemukan} }
+  async function bacaFile(jenis, file) {
+    var X = await loadXLSX(), cfg = IMPOR[jenis];
+    var wb = X.read(await file.arrayBuffer(), { type: 'array' });
+    var ws = wb.Sheets.Data || wb.Sheets[wb.SheetNames[0]];
+    var aoa = X.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false, blankrows: false });
+    if (!aoa.length) throw new Error('File kosong.');
+
+    var wajib = cfg.kolom.filter(function (c) { return c.wajib; });
+    var hIdx = -1;
+    for (var i = 0; i < Math.min(aoa.length, 10) && hIdx < 0; i++) {
+      var hdr = aoa[i].map(normKey);
+      if (wajib.every(function (c) { return c.alias.some(function (a) { return hdr.indexOf(a) >= 0; }); })) hIdx = i;
+    }
+    if (hIdx < 0) throw new Error('Judul kolom tidak dikenali. Kolom wajib: ' + wajib.map(function (c) { return c.label; }).join(', ') + '. Gunakan template dari tombol di atas.');
+
+    var hdrN = aoa[hIdx].map(normKey), map = {};
+    cfg.kolom.forEach(function (c) {
+      for (var a = 0; a < c.alias.length; a++) {
+        var pos = hdrN.indexOf(c.alias[a]);
+        if (pos >= 0) { map[c.key] = pos; break; }
+      }
+    });
+
+    var rows = [];
+    aoa.slice(hIdx + 1).forEach(function (row, k) {
+      var o = { _baris: hIdx + k + 2 }, isi = false;
+      cfg.kolom.forEach(function (c) {
+        if (map[c.key] == null) { o[c.key] = undefined; return; }
+        o[c.key] = String(row[map[c.key]] == null ? '' : row[map[c.key]]).trim();
+        if (o[c.key] !== '') isi = true;
+      });
+      if (isi) rows.push(o);
+    });
+    return { rows: rows, ada: map };
+  }
+
+  function normJenis(s) {
+    var n = normKey(s);
+    var persis = JENIS_PENERIMA.filter(function (j) { return normKey(j) === n; })[0];
+    if (persis) return persis;
+    if (/posyandu|3b/.test(n)) return 'Posyandu (3B)';
+    if (/^(sma|smk|ma)/.test(n)) return 'SMA';
+    if (/^(smp|mts)/.test(n)) return 'SMP';
+    if (/^(sd|mi)/.test(n)) return 'SD/MI';
+    if (/paud|^tk|^kb|^ra/.test(n)) return 'PAUD/KB/TK';
+    return null;
+  }
+
+  function parseJumlah(s) {
+    if (s === '' || s == null) return 0;
+    var t = String(s).replace(/[.,\s]/g, '');
+    return /^\d+$/.test(t) ? parseInt(t, 10) : null;
+  }
+
+  function normHp(s) {
+    var t = String(s || '').replace(/[^\d+]/g, '');
+    if (!t) return '';
+    if (/^8\d{8,}$/.test(t)) t = '0' + t;             // Excel menghapus angka 0 di depan
+    if (/^62\d{8,}$/.test(t)) t = '0' + t.slice(2);
+    if (/^\+62\d{8,}$/.test(t)) t = '0' + t.slice(3);
+    return /^0\d{8,14}$/.test(t) ? t : null;
+  }
+
+  // Bandingkan isi file dengan data sekarang
+  function hitungPerubahan(jenis, hasilBaca, mode) {
+    var rows = hasilBaca.rows, ada = hasilBaca.ada;
+    var H = { baru: [], ubah: [], sama: [], hapus: [], error: [] };
+    var dipakai = {};
+
+    if (jenis === 'penerima') {
+      var data = store.penerima.data, pic = store.pic.plain || {};
+      var kunci = function (p) { return p.id || ('nama:' + norm(p.nama)); };
+      var byId = {}, byNama = {};
+      data.forEach(function (p) { if (p.id) byId[p.id] = p; byNama[norm(p.nama)] = p; });
+      var adaPic = ada.pic_nama != null;
+
+      rows.forEach(function (r) {
+        var err = [];
+        if (!r.nama) err.push('Nama Lembaga kosong');
+        var lama = r.id ? byId[r.id] : byNama[norm(r.nama)];
+        if (r.id && !lama) err.push('ID "' + r.id + '" tidak ditemukan — kosongkan ID untuk data baru');
+        var jn = r.jenis === undefined ? (lama && lama.jenis) : normJenis(r.jenis);
+        if (!jn) err.push('Jenis "' + (r.jenis || '') + '" tidak dikenal');
+        var pk = r.porsi_kecil === undefined ? (lama ? lama.porsi_kecil : 0) : parseJumlah(r.porsi_kecil);
+        var pb = r.porsi_besar === undefined ? (lama ? lama.porsi_besar : 0) : parseJumlah(r.porsi_besar);
+        if (pk == null) err.push('Porsi Kecil bukan angka');
+        if (pb == null) err.push('Porsi Besar bukan angka');
+        var hp = r.pic_hp === undefined ? undefined : normHp(r.pic_hp);
+        if (hp === null) err.push('No HP "' + r.pic_hp + '" tidak valid');
+        if (adaPic && !r.pic_nama && (r.pic_hp || r.pic_jabatan)) err.push('PIC Nama kosong padahal jabatan/HP diisi');
+        var k = lama ? kunci(lama) : 'baru:' + norm(r.nama);
+        if (dipakai[k]) err.push('Duplikat dengan baris ' + dipakai[k]);
+        if (err.length) { H.error.push({ r: r, ket: err.join('; ') }); return; }
+        dipakai[k] = r._baris;
+
+        var item = { nama: r.nama, jenis: jn, porsi_kecil: pk, porsi_besar: pb };
+        var picLama = lama ? (pic[lama.id] || {}) : {};
+        var picBaru = !adaPic ? undefined : (r.pic_nama ? {
+          nama: r.pic_nama,
+          jabatan: r.pic_jabatan === undefined ? (picLama.jabatan || '') : r.pic_jabatan,
+          hp: hp === undefined ? (picLama.hp || '') : hp
+        } : null);
+
+        if (!lama) { H.baru.push({ r: r, item: item, pic: picBaru, ket: jn + ' · ' + formatAngka(pk + pb) + ' porsi' + (picBaru ? ' · PIC ' + picBaru.nama : '') }); return; }
+        var beda = [];
+        [['nama', 'Nama'], ['jenis', 'Jenis'], ['porsi_kecil', 'Kecil'], ['porsi_besar', 'Besar']].forEach(function (f) {
+          if (String(lama[f[0]]) !== String(item[f[0]])) beda.push(f[1] + ': ' + lama[f[0]] + ' → ' + item[f[0]]);
+        });
+        if (picBaru !== undefined) {
+          var a = [picLama.nama || '', picLama.jabatan || '', picLama.hp || ''].join('|');
+          var b = picBaru ? [picBaru.nama, picBaru.jabatan || '', picBaru.hp || ''].join('|') : '||';
+          if (a !== b) beda.push('PIC: ' + (picLama.nama || '–') + ' → ' + (picBaru ? picBaru.nama + (picBaru.hp ? ' (' + picBaru.hp + ')' : '') : '–'));
+        }
+        (beda.length ? H.ubah : H.sama).push({ r: r, lama: lama, item: item, pic: picBaru, ket: beda.join('; ') });
+      });
+      if (mode === 'sinkron') {
+        data.forEach(function (p) { if (!dipakai[kunci(p)]) H.hapus.push({ lama: p, nama: p.nama, ket: p.jenis }); });
+      }
+      return H;
+    }
+
+    // relawan
+    var tim = store.relawan.data, adaMember = {}, namaTim = {};
+    tim.forEach(function (t) {
+      namaTim[norm(t.tim)] = t.tim;
+      (t.anggota || []).forEach(function (m) { adaMember[norm(t.tim) + '|' + norm(m.nama)] = { tim: t.tim, m: m }; });
+    });
+    rows.forEach(function (r) {
+      var err = [];
+      if (!r.tim) err.push('Tim kosong');
+      if (!r.nama) err.push('Nama kosong');
+      var peran;
+      if (r.peran !== undefined) {
+        if (!r.peran || /^anggota$/i.test(r.peran)) peran = '';
+        else if (/koor/i.test(r.peran)) peran = 'Koordinator';
+        else err.push('Peran "' + r.peran + '" tidak dikenal (isi Koordinator atau kosongkan)');
+      }
+      var k = norm(r.tim) + '|' + norm(r.nama);
+      if (dipakai[k]) err.push('Duplikat dengan baris ' + dipakai[k]);
+      if (err.length) { H.error.push({ r: r, ket: err.join('; ') }); return; }
+      dipakai[k] = r._baris;
+
+      var lama = adaMember[k], timFinal = namaTim[norm(r.tim)] || r.tim;
+      if (!lama) {
+        H.baru.push({ r: r, item: { tim: timFinal, nama: r.nama, peran: peran || '' }, ket: (namaTim[norm(r.tim)] ? '' : 'Tim baru · ') + timFinal + (peran ? ' · ' + peran : '') });
+        return;
+      }
+      if (peran !== undefined && (lama.m.peran || '') !== peran) {
+        H.ubah.push({ r: r, item: { tim: lama.tim, nama: lama.m.nama, peran: peran }, ket: 'Peran: ' + (lama.m.peran || 'Anggota') + ' → ' + (peran || 'Anggota') });
+      } else {
+        H.sama.push({ r: r, item: { tim: lama.tim, nama: lama.m.nama }, ket: lama.tim });
+      }
+    });
+    if (mode === 'sinkron') {
+      Object.keys(adaMember).forEach(function (k) {
+        if (!dipakai[k]) H.hapus.push({ item: { tim: adaMember[k].tim, nama: adaMember[k].m.nama }, nama: adaMember[k].m.nama, ket: adaMember[k].tim });
+      });
+    }
+    return H;
+  }
+
+  async function terapkanImpor(jenis, H) {
+    var ringkas = '+' + H.baru.length + ' ~' + H.ubah.length + ' -' + H.hapus.length;
+
+    if (jenis === 'penerima') {
+      var draft = clone(store.penerima.data), pd = clone(store.pic.plain || {});
+      draft.forEach(function (p) { if (!p.id) p.id = newId('pm'); });
+      H.ubah.forEach(function (u) {
+        var p = draft.filter(function (x) { return x.id === u.lama.id || (!u.lama.id && norm(x.nama) === norm(u.lama.nama)); })[0];
+        if (!p) return;
+        $.extend(p, u.item);
+        if (u.pic !== undefined) { if (u.pic) pd[p.id] = u.pic; else delete pd[p.id]; }
+      });
+      H.baru.forEach(function (b) {
+        var id = newId('pm');
+        draft.push($.extend({ id: id }, b.item));
+        if (b.pic) pd[id] = b.pic;
+      });
+      H.hapus.forEach(function (h) {
+        draft = draft.filter(function (x) { return !(x.id === h.lama.id || (!h.lama.id && norm(x.nama) === norm(h.lama.nama))); });
+        if (h.lama.id) delete pd[h.lama.id];
+      });
+      if (JSON.stringify(draft) !== JSON.stringify(store.penerima.data)) await saveFile('penerima', draft, 'Impor sekolah & 3B (' + ringkas + ')');
+      if (JSON.stringify(pd) !== JSON.stringify(store.pic.plain || {})) await savePic(pd, 'Impor PIC sekolah & 3B');
+      return;
+    }
+
+    var tim = clone(store.relawan.data);
+    var cariTim = function (nama) {
+      var t = tim.filter(function (x) { return norm(x.tim) === norm(nama); })[0];
+      if (!t) { t = { tim: nama, ikon: 'fa-solid fa-users', deskripsi: '', anggota: [] }; tim.push(t); }
+      t.anggota = t.anggota || [];
+      return t;
+    };
+    H.ubah.forEach(function (u) {
+      var t = cariTim(u.item.tim);
+      t.anggota.forEach(function (m) { if (norm(m.nama) === norm(u.item.nama)) m.peran = u.item.peran; });
+      t.anggota.sort(function (a, b) { return (b.peran === 'Koordinator') - (a.peran === 'Koordinator'); });
+    });
+    H.baru.forEach(function (b) {
+      var t = cariTim(b.item.tim), m = { nama: b.item.nama, peran: b.item.peran };
+      if (m.peran === 'Koordinator') t.anggota.unshift(m); else t.anggota.push(m);
+    });
+    H.hapus.forEach(function (h) {
+      var t = cariTim(h.item.tim);
+      t.anggota = t.anggota.filter(function (m) { return norm(m.nama) !== norm(h.item.nama); });
+    });
+    await saveFile('relawan', tim, 'Impor relawan (' + ringkas + ')');
+  }
+
+  function bukaImpor(jenis) {
+    var cfg = IMPOR[jenis], hasilBaca = null, H = null;
+
+    var html =
+      '<div class="imp-step"><div class="mf-title"><span class="mf-step">1</span>Unduh template Excel</div>' +
+      '<div class="row g-2">' +
+      '<div class="col-md-6"><button type="button" class="imp-btn" data-tpl="data"><i class="fa-solid fa-file-pen"></i><span><b>Template + data saat ini</b><small>Untuk memperbarui data lama (juga sebagai ekspor/backup)</small></span></button></div>' +
+      '<div class="col-md-6"><button type="button" class="imp-btn" data-tpl="kosong"><i class="fa-solid fa-file-circle-plus"></i><span><b>Template kosong</b><small>Untuk menambah data baru sekaligus</small></span></button></div>' +
+      '</div><p class="small text-muted mt-2 mb-0"><i class="fa-solid fa-circle-info me-1"></i>Data dicocokkan lewat ' + esc(cfg.cocok) + '. Kolom yang tidak ada di file tidak akan diubah. Petunjuk lengkap ada di sheet "Petunjuk".</p></div>' +
+
+      '<div class="imp-step"><div class="mf-title"><span class="mf-step">2</span>Pilih mode</div>' +
+      '<div class="row g-2">' +
+      '<div class="col-md-6"><label class="imp-mode"><input type="radio" name="impMode" value="tambah" checked><span><b>Tambah & perbarui</b><small>Data yang tidak ada di file dibiarkan. Aman.</small></span></label></div>' +
+      '<div class="col-md-6"><label class="imp-mode danger"><input type="radio" name="impMode" value="sinkron"><span><b>Sinkron penuh</b><small>Data yang tidak ada di file akan DIHAPUS.</small></span></label></div>' +
+      '</div></div>' +
+
+      '<div class="imp-step"><div class="mf-title"><span class="mf-step">3</span>Unggah file (.xlsx, .xls, .csv)</div>' +
+      '<label class="imp-drop" id="impDrop"><i class="fa-solid fa-cloud-arrow-up"></i><span id="impFileName">Klik untuk memilih file, atau seret file ke sini</span>' +
+      '<input type="file" id="impFile" accept=".xlsx,.xls,.csv" hidden></label>' +
+      '<div id="impPreview" class="mt-3"></div></div>';
+
+    function status(lbl, cls) { return '<span class="badge ' + cls + '">' + lbl + '</span>'; }
+
+    function tampilPreview() {
+      if (!hasilBaca) return;
+      H = hitungPerubahan(jenis, hasilBaca, $('input[name=impMode]:checked').val());
+      var grup = [
+        { k: 'error', lbl: 'Error (dilewati)', cls: 'text-bg-danger' },
+        { k: 'baru', lbl: 'Baru', cls: 'text-bg-success' },
+        { k: 'ubah', lbl: 'Diubah', cls: 'text-bg-primary' },
+        { k: 'hapus', lbl: 'Dihapus', cls: 'text-bg-warning' },
+        { k: 'sama', lbl: 'Tidak berubah', cls: 'text-bg-light' }
+      ];
+      var rowsHtml = '';
+      grup.forEach(function (g) {
+        H[g.k].forEach(function (x) {
+          var nama = x.nama || (x.item && x.item.nama) || (x.r && x.r.nama) || '';
+          var tim = jenis === 'relawan' && x.item ? x.item.tim : (jenis === 'relawan' && x.r ? x.r.tim : '');
+          rowsHtml += '<tr class="imp-' + g.k + '"><td>' + (x.r ? x.r._baris : '–') + '</td><td>' + status(g.lbl, g.cls) + '</td>' +
+            '<td class="fw-semibold">' + esc(nama) + (tim ? '<div class="small text-muted">' + esc(tim) + '</div>' : '') + '</td><td class="small">' + esc(x.ket || '') + '</td></tr>';
+        });
+      });
+      $('#impPreview').html(
+        '<div class="imp-summary">' + grup.map(function (g) {
+          return '<div class="imp-sum imp-sum-' + g.k + '"><b>' + H[g.k].length + '</b><span>' + g.lbl + '</span></div>';
+        }).join('') + '</div>' +
+        (H.error.length ? '<div class="alert alert-danger py-2 small mt-2 mb-2"><i class="fa-solid fa-circle-xmark me-1"></i>' + H.error.length + ' baris error akan dilewati. Perbaiki di file lalu unggah ulang bila perlu.</div>' : '') +
+        (H.hapus.length ? '<div class="alert alert-warning py-2 small mt-2 mb-2"><i class="fa-solid fa-triangle-exclamation me-1"></i>Mode sinkron: ' + H.hapus.length + ' data akan dihapus.</div>' : '') +
+        '<div class="table-wrap imp-table mt-2"><table class="table table-sm table-admin mb-0"><thead><tr><th>Baris</th><th>Status</th><th>Nama</th><th>Keterangan</th></tr></thead><tbody>' +
+        (rowsHtml || '<tr><td colspan="4" class="text-center text-muted p-3">Tidak ada data.</td></tr>') + '</tbody></table></div>');
+    }
+
+    async function prosesFile(file) {
+      if (!file) return;
+      $('#impFileName').text(file.name);
+      $('#impPreview').html('<div class="text-center p-3"><div class="spinner-border spinner-border-sm text-primary me-2"></div>Membaca file…</div>');
+      try {
+        hasilBaca = await bacaFile(jenis, file);
+        tampilPreview();
+      } catch (e) {
+        hasilBaca = null; H = null;
+        $('#impPreview').html('<div class="alert alert-danger py-2"><i class="fa-solid fa-circle-xmark me-1"></i>' + esc(e.message) + '</div>');
+      }
+    }
+
+    openModal({
+      title: 'Impor / Ekspor Excel — ' + cfg.judul,
+      xl: true,
+      html: html,
+      submitLabel: 'Terapkan impor',
+      submitIcon: 'fa-file-import',
+      onMount: function ($b) {
+        $b.on('click', '[data-tpl]', run(async function () { await unduhTemplate(jenis, $(this).data('tpl') === 'data'); }));
+        $b.on('change', '#impFile', function () { prosesFile(this.files[0]); });
+        $b.on('change', 'input[name=impMode]', tampilPreview);
+        $b.on('dragover', '#impDrop', function (e) { e.preventDefault(); $(this).addClass('drag'); });
+        $b.on('dragleave', '#impDrop', function () { $(this).removeClass('drag'); });
+        $b.on('drop', '#impDrop', function (e) {
+          e.preventDefault(); $(this).removeClass('drag');
+          prosesFile(e.originalEvent.dataTransfer.files[0]);
+        });
+      },
+      onSubmit: async function () {
+        if (!H) throw new Error('Pilih file terlebih dahulu.');
+        var total = H.baru.length + H.ubah.length + H.hapus.length;
+        if (!total) throw new Error('Tidak ada perubahan untuk diterapkan.');
+        if (!confirmBox('Terapkan impor?\n\nBaru: ' + H.baru.length + '\nDiubah: ' + H.ubah.length + '\nDihapus: ' + H.hapus.length +
+          (H.error.length ? '\nError (dilewati): ' + H.error.length : ''))) return;
+        await terapkanImpor(jenis, H);
         modal.hide(); refresh();
       }
     });
@@ -1439,17 +1935,31 @@
     },
     {
       key: 'aturan', label: 'Aturan Konsumsi', ikon: 'fa-regular fa-clock', file: 'menu',
-      desc: 'Peringatan masa konsumsi dan banner aturan di section Menu Hari Ini.',
-      fields: [
-        { name: 'batas_konsumsi', label: 'Batas jam konsumsi', type: 'time', required: true, col: 'col-md-6' },
-        { name: 'zona_waktu', label: 'Zona waktu (label)', type: 'text', col: 'col-md-6' },
-        { name: 'pesan_peringatan', label: 'Pesan peringatan', type: 'textarea', rows: 2 },
-        { name: 'aturan', label: 'Banner aturan', type: 'lines', rows: 2, help: 'Baris 1 = teks kecil, baris 2 = teks besar.' }
-      ]
+      desc: 'Batas jam konsumsi per kelompok penerima, pesan peringatan, dan banner aturan di section Menu Hari Ini.',
+      fields: function () {
+        var b = store.menu.data.batas_konsumsi;
+        var list = Array.isArray(b) ? b : [];
+        return [{ type: 'heading', name: '_batas', label: 'Batas jam konsumsi per kelompok', ikon: 'fa-regular fa-clock' }]
+          .concat([].concat.apply([], list.map(function (x, i) {
+            return [
+              { name: 'batas_konsumsi.' + i + '.kelompok', label: 'Kelompok ' + (i + 1), type: 'text', required: true, col: 'col-7 col-md-8' },
+              { name: 'batas_konsumsi.' + i + '.jam', label: 'Batas jam', type: 'time', required: true, col: 'col-5 col-md-4' }
+            ];
+          })))
+          .concat([{ type: 'heading', name: '_lain', label: 'Teks peringatan & aturan', ikon: 'fa-solid fa-triangle-exclamation' }])
+          .concat(ATURAN_LAIN);
+      }
     }
   ];
 
+  var ATURAN_LAIN = [
+        { name: 'zona_waktu', label: 'Zona waktu (label)', type: 'text', col: 'col-md-6' },
+        { name: 'pesan_peringatan', label: 'Pesan peringatan', type: 'textarea', rows: 2 },
+        { name: 'aturan', label: 'Banner aturan', type: 'lines', rows: 2, help: 'Baris 1 = teks kecil, baris 2 = teks besar.' }
+  ];
+
   var infoAktif = 'identitas';
+  function fieldsOf(s) { return typeof s.fields === 'function' ? s.fields() : s.fields; }
 
   function renderInformasi($c) {
     $c.html(panelHead('Informasi', 'Pilih bagian yang ingin diubah. Setiap bagian disimpan terpisah.') +
@@ -1462,7 +1972,7 @@
       var s = INFO_SECTIONS.filter(function (x) { return x.key === key; })[0];
       $c.find('.info-nav [data-sec]').removeClass('active').filter('[data-sec="' + key + '"]').addClass('active');
       $('#infoBody').html('<form class="card-bgn" novalidate><h3 class="card-bgn-title"><i class="' + s.ikon + ' me-2"></i>' + esc(s.label) + '</h3>' +
-        '<p class="text-muted small">' + esc(s.desc) + '</p>' + renderFields(s.fields, store[s.file].data) + (s.extra || '') +
+        '<p class="text-muted small">' + esc(s.desc) + '</p>' + renderFields(fieldsOf(s), store[s.file].data) + (s.extra || '') +
         '<div class="info-actions"><button class="btn btn-primary-bgn"><i class="fa-solid fa-floppy-disk me-1"></i>Simpan ' + esc(s.label) + '</button>' +
         '<span class="small text-muted ms-2 info-dirty d-none"><i class="fa-solid fa-circle text-warning me-1"></i>Ada perubahan belum disimpan</span></div></form>');
 
@@ -1474,9 +1984,9 @@
       $f.on('input change', function () { $f.find('.info-dirty').removeClass('d-none'); });
       $f.on('submit', run(async function (e) {
         e.preventDefault();
-        var v = readFields($f, s.fields);
+        var fl = fieldsOf(s), v = readFields($f, fl);
         var draft = clone(store[s.file].data);
-        s.fields.forEach(function (f) { setPath(draft, f.name, getPath(v, f.name)); });
+        fl.forEach(function (f) { if (f.type !== 'heading') setPath(draft, f.name, getPath(v, f.name)); });
         if (key === 'kontak') {
           ['instagram', 'tiktok'].forEach(function (n) {
             var u = String(getPath(draft, 'kontak.' + n + '.username') || '').replace(/^@/, '');
