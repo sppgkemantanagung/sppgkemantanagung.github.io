@@ -1,0 +1,32 @@
+[
+  {
+    "nama": "Saripuddin, S.H.",
+    "jabatan": "Kepala SPPG",
+    "foto": "",
+    "deskripsi": "Memimpin dan bertanggung jawab atas seluruh operasional SPPG."
+  },
+  {
+    "nama": "Puti Tri Kartini, S.E.",
+    "jabatan": "Pengawas Keuangan",
+    "foto": "",
+    "deskripsi": "Mengawasi pengelolaan anggaran, belanja, dan pelaporan keuangan."
+  },
+  {
+    "nama": "Fitrilia Rizki Nafela, S.Gz.",
+    "jabatan": "Pengawas Gizi",
+    "foto": "",
+    "deskripsi": "Menyusun menu dan memastikan kandungan gizi sesuai standar."
+  },
+  {
+    "nama": "Reza Harjadinata, S.Kom.",
+    "jabatan": "Asisten Lapangan",
+    "foto": "",
+    "deskripsi": "Mengoordinasikan kegiatan lapangan dan distribusi ke sekolah."
+  },
+  {
+    "nama": "Firnando Agustiawan, S.Pd.",
+    "jabatan": "Admin Gudang",
+    "foto": "",
+    "deskripsi": "Mengelola administrasi, stok bahan baku, dan keluar-masuk barang gudang."
+  }
+]

@@ -1,0 +1,66 @@
+{
+  "batas_konsumsi": "13:00",
+  "zona_waktu": "WIB",
+  "pesan_peringatan": "Jika waktu konsumsi telah melebihi batas tersebut, KAMI MINTA TIDAK DIKONSUMSI!",
+  "aturan": [
+    "Untuk dikonsumsi di sekolah",
+    "Tidak boleh dibawa pulang"
+  ],
+  "komponen_gizi": [
+    {
+      "key": "kalori",
+      "label": "Kalori",
+      "satuan": "kcal"
+    },
+    {
+      "key": "protein",
+      "label": "Protein",
+      "satuan": "gr"
+    },
+    {
+      "key": "lemak",
+      "label": "Lemak",
+      "satuan": "gr"
+    },
+    {
+      "key": "karbohidrat",
+      "label": "Karbohidrat",
+      "satuan": "gr"
+    },
+    {
+      "key": "serat",
+      "label": "Serat",
+      "satuan": "gr"
+    }
+  ],
+  "daftar_menu": [
+    {
+      "tanggal": "2026-11-30",
+      "menu": [
+        "Nasi putih",
+        "Chicken krispy lada hitam",
+        "Tahu goreng",
+        "Kol rebus timun",
+        "Semangka"
+      ],
+      "komposisi": "Nasi putih + ayam + tahu + kol & timun + semangka",
+      "gizi": {
+        "porsi_kecil": {
+          "kalori": 535.9,
+          "protein": 21.2,
+          "lemak": 30.3,
+          "karbohidrat": 45.9,
+          "serat": 7.5
+        },
+        "porsi_besar": {
+          "kalori": 600.9,
+          "protein": 23,
+          "lemak": 30.4,
+          "karbohidrat": 59.4,
+          "serat": 7.7
+        }
+      },
+      "catatan": ""
+    }
+  ]
+}

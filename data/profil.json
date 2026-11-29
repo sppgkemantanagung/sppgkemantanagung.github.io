@@ -1,0 +1,70 @@
+{
+  "nama_singkat": "SPPG Kemantan Agung",
+  "nama_lengkap": "Satuan Pelayanan Pemenuhan Gizi (SPPG) Kemantan Agung",
+  "label_lokasi": "SPPG Kerinci | Air Hangat Timur Kemantan Agung",
+  "naungan": "Badan Gizi Nasional (BGN)",
+  "logo": "assets/img/logo/bgn.png",
+  "logo_mitra": [
+    {
+      "nama": "Badan Gizi Nasional",
+      "file": "assets/img/logo/bgn.png"
+    },
+    {
+      "nama": "Makan Bergizi Gratis",
+      "file": "assets/img/logo/mbg.png"
+    },
+    {
+      "nama": "SPPG",
+      "file": "assets/img/logo/sppg.png"
+    }
+  ],
+  "tagline": "Menyajikan makanan bergizi, aman, dan higienis untuk generasi sehat Kerinci.",
+  "deskripsi": "SPPG Kemantan Agung adalah satuan pelayanan pemenuhan gizi di bawah naungan Badan Gizi Nasional yang melaksanakan Program Makan Bergizi Gratis (MBG) bagi peserta didik di wilayah Kecamatan Air Hangat Timur, Kabupaten Kerinci. Setiap hari kami menyiapkan, mengolah, memorsikan, dan mendistribusikan makanan dengan standar gizi dan keamanan pangan yang terukur.",
+  "visi": "Mewujudkan generasi Kerinci yang sehat, cerdas, dan berdaya saing melalui pemenuhan gizi yang seimbang.",
+  "misi": [
+    "Menyediakan makanan bergizi seimbang sesuai standar Badan Gizi Nasional.",
+    "Menjaga kebersihan, keamanan pangan, dan mutu bahan baku setiap hari.",
+    "Memberdayakan masyarakat dan pelaku usaha lokal sebagai mitra penyedia bahan pangan.",
+    "Mendistribusikan makanan tepat waktu ke sekolah penerima manfaat."
+  ],
+  "alamat": {
+    "jalan": "Desa Taman Jernih Sungai Tutung",
+    "kecamatan": "Air Hangat Timur",
+    "kabupaten": "Kabupaten Kerinci",
+    "provinsi": "Jambi",
+    "kode_pos": ""
+  },
+  "maps_embed": "https://www.google.com/maps?q=Taman+Jernih+Sungai+Tutung,+Air+Hangat+Timur,+Kerinci,+Jambi&output=embed",
+  "maps_link": "https://www.google.com/maps/search/?api=1&query=Taman+Jernih+Sungai+Tutung+Air+Hangat+Timur+Kerinci+Jambi",
+  "jam_operasional": "Senin – Jumat, 05.00 – 15.00 WIB",
+  "statistik": [
+    {
+      "ikon": "fa-solid fa-children",
+      "nilai": "0",
+      "label": "Penerima Manfaat"
+    },
+    {
+      "ikon": "fa-solid fa-school",
+      "nilai": "0",
+      "label": "Sekolah Dilayani"
+    },
+    {
+      "ikon": "fa-solid fa-bowl-food",
+      "nilai": "5",
+      "label": "Hari Layanan / Minggu"
+    }
+  ],
+  "kontak": {
+    "email": "sppgstt@gmail.com",
+    "telepon": "",
+    "whatsapp": "",
+    "instagram": {
+      "username": "sppgkemag.sttg.krc",
+      "url": "https://www.instagram.com/sppgkemag.sttg.krc"
+    },
+    "tiktok": {
+      "username": "sppgkemag.sttg.krc",
+      "url": "https://www.tiktok.com/@sppgkemag.sttg.krc"
+    }
+  }
+}

@@ -1,0 +1,181 @@
+# Rule — Website SPPG Kemantan Agung
+
+Aturan ini wajib diikuti setiap kali menambah atau mengubah website, supaya kode dan konten tetap konsisten.
+
+## 1. Teknologi
+
+- **Hanya situs statis**: HTML, CSS, JavaScript. Di-hosting di **GitHub Pages**.
+- **Dilarang**: React, Vue, Next.js, Node.js/Express, PHP, database, atau proses build apa pun. Semua file harus bisa langsung dibuka browser apa adanya.
+- **Library yang dipakai** (dimuat lewat CDN di `index.html`):
+  | Library | Versi | Kegunaan |
+  |---|---|---|
+  | Bootstrap | 5.3.3 | Grid, layout, komponen |
+  | jQuery | 3.7.1 | DOM & AJAX (`$.getJSON`) |
+  | Font Awesome | 6.5.2 | Ikon |
+  | Google Fonts – Plus Jakarta Sans | – | Font utama |
+- Library baru boleh ditambah asal berbasis CDN dan tidak butuh build. Catat di tabel di atas.
+
+## 2. Struktur folder
+
+```
+/
+├── index.html          # Satu-satunya halaman (one page)
+├── rule.md             # Dokumen ini
+├── .nojekyll           # Agar GitHub Pages tidak memproses Jekyll
+├── assets/
+│   ├── css/style.css   # Semua style kustom
+│   ├── js/main.js      # Semua logika (baca JSON + render)
+│   └── img/
+│       ├── logo/       # bgn.png, mbg.png, sppg.png
+│       ├── staff/      # Foto staff
+│       └── relawan/    # Foto relawan
+└── data/               # SEMUA konten yang bisa diedit
+    ├── profil.json
+    ├── staff.json
+    ├── relawan.json
+    └── menu.json
+```
+
+## 3. Prinsip data (JSON)
+
+- **Semua konten berasal dari `data/*.json`.** Jangan menulis nama orang, menu, angka gizi, alamat, atau kontak langsung di HTML/JS. Teks di HTML hanya judul section dan teks cadangan.
+- JSON harus valid: pakai tanda kutip ganda `"`, tidak ada koma di item terakhir, tidak ada komentar. Cek di <https://jsonlint.com> sebelum commit.
+- Encoding UTF-8, indentasi 2 spasi.
+- Nama key: `snake_case`, bahasa Indonesia (contoh: `nama_lengkap`, `batas_konsumsi`).
+- Tanggal: format `YYYY-MM-DD` (contoh `2026-11-29`). Jam: `HH:MM` 24 jam (contoh `13:00`).
+- Angka gizi ditulis sebagai **angka**, bukan teks (`535.9`, bukan `"535,90"`). Tampilan 2 desimal format Indonesia diatur oleh JS.
+- Foto: isi path relatif, misalnya `"assets/img/staff/kepala.jpg"`. Kosongkan (`""`) jika belum ada, maka inisial nama yang tampil.
+- Ikon: nama class Font Awesome lengkap, misalnya `"fa-solid fa-truck"`. Cari di <https://fontawesome.com/search?ic=free>.
+
+### 3.1 `profil.json` — profil singkat
+
+| Key | Tipe | Keterangan |
+|---|---|---|
+| `nama_singkat` | string | Nama di navbar, judul tab, footer |
+| `nama_lengkap` | string | Judul besar di hero |
+| `label_lokasi` | string | Baris lokasi di hero |
+| `naungan` | string | "Badan Gizi Nasional (BGN)" |
+| `logo` | string | Path logo di navbar (opsional, kosong = ikon default) |
+| `logo_mitra` | object[] | `{ "nama", "file" }` — deretan logo di hero (BGN, MBG, SPPG). File yang belum ada otomatis disembunyikan |
+| `tagline`, `deskripsi`, `visi` | string | Teks profil |
+| `misi` | string[] | Daftar misi |
+| `alamat` | object | `jalan`, `kecamatan`, `kabupaten`, `provinsi`, `kode_pos` |
+| `maps_embed` | string | URL iframe Google Maps (`...&output=embed`) |
+| `maps_link` | string | URL tombol "Buka di Google Maps" |
+| `jam_operasional` | string | Teks bebas |
+| `statistik` | object[] | `{ "ikon", "nilai", "label" }` — kartu angka di hero |
+| `kontak` | object | `email`, `telepon`, `whatsapp` (format `62812...`), `instagram {username,url}`, `tiktok {username,url}`. Yang kosong tidak ditampilkan |
+
+**Mengganti titik peta:** buka Google Maps → cari lokasi → Bagikan → Sematkan peta → salin URL di dalam `src="..."` ke `maps_embed`.
+
+### 3.2 `staff.json` — staff inti
+
+Array objek, ditampilkan **sesuai urutan** di file. Urutan baku:
+Kepala SPPG → Pengawas Keuangan → Pengawas Gizi → Asisten Lapangan → Admin Gudang.
+Penulisan gelar: `Nama, Gelar.` (contoh `Saripuddin, S.H.`).
+
+```json
+{ "nama": "Budi Santoso", "jabatan": "Kepala SPPG", "foto": "assets/img/staff/kepala.jpg", "deskripsi": "..." }
+```
+
+### 3.3 `relawan.json` — relawan per tim
+
+Array tim. Jumlah relawan dan jumlah tim dihitung otomatis.
+Tim baku: Chef, Tim Persiapan, Tim Pengolahan, Tim Pemorsian, Tim Packing, Tim Cuci Ompreng, Distribusi / Sopir, Asisten Distribusi / Sopir, Keamanan, Kebersihan.
+Koordinator tim diletakkan **paling atas** dengan `"peran": "Koordinator"` (tampil sebagai label kuning). Anggota biasa: `"peran": ""`.
+
+```json
+{
+  "tim": "Driver",
+  "ikon": "fa-solid fa-truck",
+  "deskripsi": "Mengantar makanan ke sekolah tepat waktu.",
+  "anggota": [ { "nama": "Andi", "peran": "", "foto": "" } ]
+}
+```
+
+### 3.4 `menu.json` — menu harian & gizi (fitur utama)
+
+| Key | Keterangan |
+|---|---|
+| `batas_konsumsi` | Jam batas konsumsi, `"13:00"` |
+| `zona_waktu` | Label zona, `"WIB"` (perhitungan selalu memakai waktu Asia/Jakarta) |
+| `pesan_peringatan` | Teks di bawah jam batas |
+| `aturan` | `[teks kecil, teks besar]` untuk banner bawah |
+| `komponen_gizi` | Daftar baris tabel gizi: `{ "key", "label", "satuan" }` |
+| `daftar_menu` | Array menu per tanggal (lihat di bawah) |
+
+```json
+{
+  "tanggal": "2026-11-30",
+  "menu": ["Nasi putih", "Ayam bakar", "Tumis buncis", "Jeruk"],
+  "komposisi": "Nasi putih + ayam + buncis + jeruk",
+  "gizi": {
+    "porsi_kecil": { "kalori": 530.5, "protein": 21.2, "lemak": 20.1, "karbohidrat": 60.0, "serat": 6.5 },
+    "porsi_besar": { "kalori": 610.0, "protein": 24.0, "lemak": 22.3, "karbohidrat": 70.2, "serat": 7.1 }
+  },
+  "catatan": ""
+}
+```
+
+Aturan menu:
+- **Satu tanggal = satu entri.** Tambahkan entri baru setiap hari layanan; boleh diisi beberapa hari ke depan sekaligus.
+- `komposisi` opsional (kosongkan jika tidak ada). Nilai "energi" dari ahli gizi diisi ke key `kalori`.
+- Key di `gizi.porsi_*` harus sama dengan `key` di `komponen_gizi`.
+- Logika tampil otomatis: menu bertanggal hari ini (WIB) → jika tidak ada, menu terakhir sebelum hari ini → jika tidak ada, menu terdekat berikutnya. Pengunjung bisa memilih tanggal lain lewat dropdown.
+- Status "Aman dikonsumsi / Batas waktu terlewati" hanya muncul untuk menu hari ini.
+- Menu lama boleh dihapus berkala agar file tetap ringan (misalnya simpan 30 hari terakhir).
+
+## 4. Desain & warna (tema biru BGN)
+
+Gunakan variabel CSS di `:root` (`assets/css/style.css`). **Jangan menulis kode warna langsung** di komponen baru.
+
+| Variabel | Warna | Pemakaian |
+|---|---|---|
+| `--bgn-primary` | `#0b3a8c` | Warna utama, judul, header tabel |
+| `--bgn-primary-dark` | `#072a66` | Navbar, footer, gradasi gelap |
+| `--bgn-secondary` | `#1666c5` | Link, ikon, gradasi terang |
+| `--bgn-light` | `#eaf1fc` | Latar section selang-seling |
+| `--bgn-accent` | `#f5b301` | Aksen emas: tombol utama, ikon sorotan |
+| `--bgn-danger` | `#d62f2f` | Peringatan (jam batas, lewat waktu) |
+| `--bgn-success` | `#1f9d55` | Tanda centang, status aman |
+
+- Font: Plus Jakarta Sans. Judul `font-weight: 800`.
+- Sudut membulat `var(--radius)` (16px), bayangan `var(--shadow)`.
+- Kartu memakai class `.card-bgn`; judul kartu `.card-bgn-title`.
+- Section memakai pola: `<section id="..." class="section">` + `.section-head` (`.section-kicker`, `.section-title`, `.section-sub`). Section berselang-seling latar putih dan `.bg-soft`.
+- Mobile first; pastikan tampilan rapi di lebar 360px.
+
+## 5. Konvensi kode
+
+**HTML**
+- Satu halaman `index.html`; tiap section punya `id` yang sama dengan link navbar.
+- Elemen yang diisi JS diberi `id` camelCase (contoh `#daftarStaff`). Teks sederhana dari `profil.json` cukup dengan atribut `data-bind="nama_key"`.
+- Setiap gambar wajib punya `alt`; setiap tombol ikon wajib punya `aria-label`.
+
+**CSS**
+- Semua style kustom hanya di `assets/css/style.css`; tidak ada `style="..."` inline.
+- Nama class `kebab-case`. Utamakan utility Bootstrap sebelum membuat class baru.
+
+**JavaScript**
+- Semua kode di `assets/js/main.js`, dibungkus IIFE `(function ($) { ... })(jQuery);` dengan `'use strict'`.
+- Data dibaca dengan `loadJSON('nama.json')` (pakai `$.getJSON`, cache dimatikan supaya perubahan JSON langsung terlihat).
+- Satu fungsi render per section: `renderProfil`, `renderStaff`, `renderRelawan`, `renderMenu`.
+- **Semua teks dari JSON wajib melalui `esc()`** sebelum dimasukkan ke HTML (mencegah HTML/script tak sengaja ikut tampil). Untuk teks biasa boleh `.text()`.
+- Setiap `loadJSON` wajib punya `.fail()` yang menampilkan pesan, bukan halaman kosong.
+- Nama variabel/fungsi camelCase, bahasa Indonesia atau Inggris secara konsisten dalam satu fungsi.
+
+## 6. Menjalankan & deploy
+
+- **Tes lokal:** JSON tidak bisa dibaca jika `index.html` dibuka langsung (`file://`). Jalankan server lokal, misalnya:
+  - VS Code → ekstensi *Live Server* → "Open with Live Server", atau
+  - `npx serve .` (butuh Node.js) atau `python -m http.server 8000`, lalu buka alamat yang muncul.
+- **Deploy:** push ke branch `main` → GitHub repo *Settings → Pages* → Source: *Deploy from a branch*, branch `main`, folder `/ (root)`.
+- Perubahan di GitHub Pages butuh ±1–2 menit untuk tampil.
+
+## 7. Checklist sebelum commit
+
+- [ ] JSON valid (cek jsonlint).
+- [ ] Tidak ada konten yang di-hardcode di HTML/JS.
+- [ ] Warna memakai variabel `--bgn-*`.
+- [ ] Sudah dicek di tampilan HP dan desktop lewat server lokal.
+- [ ] Console browser tidak ada error.
