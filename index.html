@@ -39,7 +39,9 @@
           <li class="nav-item"><a class="nav-link" href="#profil">Profil</a></li>
           <li class="nav-item"><a class="nav-link" href="#staff">Staff</a></li>
           <li class="nav-item"><a class="nav-link" href="#relawan">Relawan</a></li>
+          <li class="nav-item"><a class="nav-link" href="#penerima">Sekolah &amp; 3B</a></li>
           <li class="nav-item"><a class="nav-link" href="#kontak">Kontak</a></li>
+          <li class="nav-item ms-lg-2"><a class="btn btn-sm btn-accent mt-2 mt-lg-0" href="admin.html"><i class="fa-solid fa-lock me-1"></i>Login Admin</a></li>
         </ul>
       </div>
     </div>
@@ -193,6 +195,28 @@
       </div>
     </section>
 
+    <!-- ============ PENERIMA MANFAAT ============ -->
+    <section id="penerima" class="section bg-soft">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Wilayah Layanan</span>
+          <h2 class="section-title">Sekolah &amp; 3B yang Kami Jangkau</h2>
+          <p class="section-sub">3B = ibu hamil, ibu menyusui, dan balita, dilayani melalui posyandu.</p>
+        </div>
+        <div id="ringkasanPenerima" class="row g-3 mb-4"></div>
+        <div class="d-flex flex-wrap gap-2 justify-content-center mb-3" id="filterPenerima"></div>
+        <div class="card-bgn p-0 overflow-hidden">
+          <div class="table-responsive">
+            <table class="table table-hover penerima-table mb-0">
+              <thead><tr><th>No</th><th>Nama Lembaga</th><th>Jenis</th><th class="text-end">Porsi Kecil</th><th class="text-end">Porsi Besar</th><th class="text-end">Total</th></tr></thead>
+              <tbody id="daftarPenerima"><tr><td colspan="6" class="empty-state">Memuat data…</td></tr></tbody>
+              <tfoot id="totalPenerima"></tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ============ KONTAK ============ -->
     <section id="kontak" class="section section-dark">
       <div class="container">
@@ -209,7 +233,7 @@
   <footer class="footer">
     <div class="container d-flex flex-column flex-md-row justify-content-between gap-2">
       <span>&copy; <span id="tahun"></span> <span data-bind="nama_singkat">SPPG Kemantan Agung</span></span>
-      <span>Di bawah naungan <span data-bind="naungan">Badan Gizi Nasional</span></span>
+      <span>Di bawah naungan <span data-bind="naungan">Badan Gizi Nasional</span> · <a href="admin.html" class="footer-link">Admin</a></span>
     </div>
   </footer>
 

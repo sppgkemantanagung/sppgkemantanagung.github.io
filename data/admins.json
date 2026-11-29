@@ -1,0 +1,17 @@
+{
+  "versi": 1,
+  "kdf": {
+    "nama": "PBKDF2-SHA256",
+    "iterasi": 310000
+  },
+  "admins": [
+    {
+      "id": "adm-mx249j0n",
+      "nama": "Reza",
+      "role": "superadmin",
+      "salt": "8tinmrcBXZTABlEqrc7X3Q==",
+      "iv": "CkfbCUh06gaSaG21",
+      "data": "08FpJu7MMTxZ5ZJPtHAV62WmY9aTAu1Lpxb+eKpE19QLMGISCfIrtClSkESyDyPclYFb0WEeZeVsVUw8vnb8Yk/PJBE9KjYV8BvI0EDQQyfoqPTOasGMaznSSos1DQRtjPn+i8il+n3d/aENbBD1G8xGppee19hxpg=="
+    }
+  ]
+}

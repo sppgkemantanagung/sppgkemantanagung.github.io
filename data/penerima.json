@@ -1,0 +1,206 @@
+[
+  {
+    "nama": "MI No 15/E.3 Baru Sungai Tutung",
+    "jenis": "SD/MI",
+    "porsi_kecil": 90,
+    "porsi_besar": 93
+  },
+  {
+    "nama": "MI No.17/E.3 Kemantan Hilir",
+    "jenis": "SD/MI",
+    "porsi_kecil": 38,
+    "porsi_besar": 50
+  },
+  {
+    "nama": "SD NEGERI 179/III KEMANTAN HILIR",
+    "jenis": "SD/MI",
+    "porsi_kecil": 22,
+    "porsi_besar": 28
+  },
+  {
+    "nama": "SD 02/III Baru Sungai Tutung",
+    "jenis": "SD/MI",
+    "porsi_kecil": 65,
+    "porsi_besar": 94
+  },
+  {
+    "nama": "SD 81/III Simpang Empat Sungai Tutung",
+    "jenis": "SD/MI",
+    "porsi_kecil": 43,
+    "porsi_besar": 33
+  },
+  {
+    "nama": "SDN 111/III KOTO TEBAT",
+    "jenis": "SD/MI",
+    "porsi_kecil": 44,
+    "porsi_besar": 37
+  },
+  {
+    "nama": "SDN. 158/III AIR PANAS SUNGAI ABU",
+    "jenis": "SD/MI",
+    "porsi_kecil": 11,
+    "porsi_besar": 54
+  },
+  {
+    "nama": "SD 07/III Baru Sungai Abu",
+    "jenis": "SD/MI",
+    "porsi_kecil": 30,
+    "porsi_besar": 95
+  },
+  {
+    "nama": "SD 03/III Sungai Deras",
+    "jenis": "SD/MI",
+    "porsi_kecil": 60,
+    "porsi_besar": 67
+  },
+  {
+    "nama": "SD 199/III Taman Jernih Sungai Tutung",
+    "jenis": "SD/MI",
+    "porsi_kecil": 94,
+    "porsi_besar": 126
+  },
+  {
+    "nama": "SMP Negeri 21 Kerinci",
+    "jenis": "SMP",
+    "porsi_kecil": 0,
+    "porsi_besar": 76
+  },
+  {
+    "nama": "SMP Negeri 19 Kerinci (Taman Jernih Sungai Tutung)",
+    "jenis": "SMP",
+    "porsi_kecil": 0,
+    "porsi_besar": 246
+  },
+  {
+    "nama": "SMA Negeri 13 Kerinci (Sungai Tutung)",
+    "jenis": "SMA",
+    "porsi_kecil": 0,
+    "porsi_besar": 307
+  },
+  {
+    "nama": "KB HARAPAN MAJU SUNGAI TUTUNG",
+    "jenis": "PAUD/KB/TK",
+    "porsi_kecil": 23,
+    "porsi_besar": 3
+  },
+  {
+    "nama": "KB MELATI",
+    "jenis": "PAUD/KB/TK",
+    "porsi_kecil": 44,
+    "porsi_besar": 2
+  },
+  {
+    "nama": "TK AS-SYIFA",
+    "jenis": "PAUD/KB/TK",
+    "porsi_kecil": 38,
+    "porsi_besar": 4
+  },
+  {
+    "nama": "PAUD AMANAH TITIAN TERAS DESA SUNGAI DERAS",
+    "jenis": "PAUD/KB/TK",
+    "porsi_kecil": 48,
+    "porsi_besar": 5
+  },
+  {
+    "nama": "PAUD ALIKHLAS SUNGAI ABU",
+    "jenis": "PAUD/KB/TK",
+    "porsi_kecil": 38,
+    "porsi_besar": 2
+  },
+  {
+    "nama": "PAUD Cahaya Kasih Pondok Sungai Abu",
+    "jenis": "PAUD/KB/TK",
+    "porsi_kecil": 21,
+    "porsi_besar": 4
+  },
+  {
+    "nama": "Paud Tititpan Ibu",
+    "jenis": "PAUD/KB/TK",
+    "porsi_kecil": 45,
+    "porsi_besar": 5
+  },
+  {
+    "nama": "PAUD DOA BUNDA KEMANTAN HILIR",
+    "jenis": "PAUD/KB/TK",
+    "porsi_kecil": 53,
+    "porsi_besar": 2
+  },
+  {
+    "nama": "PAUD HARAPAN BUNDA KOTO TEBAT",
+    "jenis": "PAUD/KB/TK",
+    "porsi_kecil": 38,
+    "porsi_besar": 3
+  },
+  {
+    "nama": "Posyandu Bunga Batik (Sungai Tutung)",
+    "jenis": "Posyandu (3B)",
+    "porsi_kecil": 64,
+    "porsi_besar": 25
+  },
+  {
+    "nama": "Posyandu Dewi Sartika (Baru Sungai.ttg)",
+    "jenis": "Posyandu (3B)",
+    "porsi_kecil": 25,
+    "porsi_besar": 34
+  },
+  {
+    "nama": "Posyandu Nirwana (Simpang 4 Sungai Ttg)",
+    "jenis": "Posyandu (3B)",
+    "porsi_kecil": 44,
+    "porsi_besar": 16
+  },
+  {
+    "nama": "Posyandu Anugrah (Taman Jernih Sungai Tutung)",
+    "jenis": "Posyandu (3B)",
+    "porsi_kecil": 34,
+    "porsi_besar": 23
+  },
+  {
+    "nama": "Posyandu Melati (Baru Sungai Deras)",
+    "jenis": "Posyandu (3B)",
+    "porsi_kecil": 29,
+    "porsi_besar": 20
+  },
+  {
+    "nama": "Posyandu Kasih Ibu (Sungai Deras)",
+    "jenis": "Posyandu (3B)",
+    "porsi_kecil": 18,
+    "porsi_besar": 8
+  },
+  {
+    "nama": "Posyandu Bunga Mawar (Air Panas Sungai Abu)",
+    "jenis": "Posyandu (3B)",
+    "porsi_kecil": 22,
+    "porsi_besar": 12
+  },
+  {
+    "nama": "Posyandu Buah Hati (Desa Baru Sungai Abu)",
+    "jenis": "Posyandu (3B)",
+    "porsi_kecil": 31,
+    "porsi_besar": 18
+  },
+  {
+    "nama": "Posyandu Ceria (Sungai Abu)",
+    "jenis": "Posyandu (3B)",
+    "porsi_kecil": 25,
+    "porsi_besar": 10
+  },
+  {
+    "nama": "Posyandu Melati Putih (Pondok Sungai Abu)",
+    "jenis": "Posyandu (3B)",
+    "porsi_kecil": 40,
+    "porsi_besar": 13
+  },
+  {
+    "nama": "Posyandu Wijaya Kusuma (Koto Tebat)",
+    "jenis": "Posyandu (3B)",
+    "porsi_kecil": 20,
+    "porsi_besar": 11
+  },
+  {
+    "nama": "Posyandu Kasih Ibu (Kemantan Hilir)",
+    "jenis": "Posyandu (3B)",
+    "porsi_kecil": 21,
+    "porsi_besar": 20
+  }
+]

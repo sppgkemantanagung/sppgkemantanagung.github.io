@@ -202,6 +202,22 @@ a { color: var(--bgn-secondary); }
   background: #fff; border-radius: 12px; padding: 6px;
 }
 
+/* ---------- Penerima manfaat ---------- */
+.jenis-card { text-align: center; padding: 18px 12px; height: 100%; }
+.jenis-card i { font-size: 1.6rem; color: var(--bgn-secondary); }
+.jenis-name { font-weight: 700; margin-top: 6px; font-size: .9rem; }
+.jenis-num { font-size: 1.6rem; font-weight: 800; color: var(--bgn-primary); }
+.jenis-sub { font-size: .8rem; color: var(--bgn-muted); }
+.penerima-table th { background: var(--bgn-primary); color: #fff; font-weight: 600; white-space: nowrap; }
+.penerima-table tfoot th { background: var(--bgn-light); color: var(--bgn-primary); font-weight: 800; }
+.penerima-table td { vertical-align: middle; }
+.jenis-badge {
+  display: inline-block; font-size: .75rem; font-weight: 700; color: var(--bgn-primary);
+  background: var(--bgn-light); padding: 3px 10px; border-radius: 50px; white-space: nowrap;
+}
+.footer-link { color: rgba(255,255,255,.75); }
+.footer-link:hover { color: var(--bgn-accent); }
+
 /* ---------- Kontak ---------- */
 .contact-card {
   display: flex; align-items: center; gap: 14px; height: 100%;

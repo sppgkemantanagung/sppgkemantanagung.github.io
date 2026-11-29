@@ -19,12 +19,15 @@ Aturan ini wajib diikuti setiap kali menambah atau mengubah website, supaya kode
 
 ```
 /
-├── index.html          # Satu-satunya halaman (one page)
+├── index.html          # Website publik (one page)
+├── admin.html          # Admin panel (login passcode)
 ├── rule.md             # Dokumen ini
 ├── .nojekyll           # Agar GitHub Pages tidak memproses Jekyll
 ├── assets/
-│   ├── css/style.css   # Semua style kustom
-│   ├── js/main.js      # Semua logika (baca JSON + render)
+│   ├── css/style.css   # Style website (+ variabel warna)
+│   ├── css/admin.css   # Style khusus admin panel
+│   ├── js/main.js      # Logika website (baca JSON + render)
+│   ├── js/admin.js     # Logika admin panel
 │   └── img/
 │       ├── logo/       # bgn.png, mbg.png, sppg.png
 │       ├── staff/      # Foto staff
@@ -33,7 +36,9 @@ Aturan ini wajib diikuti setiap kali menambah atau mengubah website, supaya kode
     ├── profil.json
     ├── staff.json
     ├── relawan.json
-    └── menu.json
+    ├── penerima.json   # Sekolah & 3B
+    ├── menu.json
+    └── admins.json     # Daftar admin + token terenkripsi (JANGAN diedit manual)
 ```
 
 ## 3. Prinsip data (JSON)
@@ -63,7 +68,6 @@ Aturan ini wajib diikuti setiap kali menambah atau mengubah website, supaya kode
 | `maps_embed` | string | URL iframe Google Maps (`...&output=embed`) |
 | `maps_link` | string | URL tombol "Buka di Google Maps" |
 | `jam_operasional` | string | Teks bebas |
-| `statistik` | object[] | `{ "ikon", "nilai", "label" }` — kartu angka di hero |
 | `kontak` | object | `email`, `telepon`, `whatsapp` (format `62812...`), `instagram {username,url}`, `tiktok {username,url}`. Yang kosong tidak ditampilkan |
 
 **Mengganti titik peta:** buka Google Maps → cari lokasi → Bagikan → Sematkan peta → salin URL di dalam `src="..."` ke `maps_embed`.
@@ -92,6 +96,18 @@ Koordinator tim diletakkan **paling atas** dengan `"peran": "Koordinator"` (tamp
   "anggota": [ { "nama": "Andi", "peran": "", "foto": "" } ]
 }
 ```
+
+### 3.3b `penerima.json` — sekolah & 3B
+
+Array lembaga. Angka di hero (penerima manfaat, jumlah sekolah, posyandu, relawan) dihitung otomatis dari file ini dan `relawan.json`.
+
+```json
+{ "nama": "SD 03/III Sungai Deras", "jenis": "SD/MI", "porsi_kecil": 60, "porsi_besar": 67 }
+```
+
+- `jenis` salah satu dari: `SD/MI`, `SMP`, `SMA`, `PAUD/KB/TK`, `Posyandu (3B)`.
+- 3B = ibu hamil, ibu menyusui, balita (dilayani lewat posyandu).
+- Total = porsi kecil + porsi besar (dihitung otomatis, jangan disimpan).
 
 ### 3.4 `menu.json` — menu harian & gizi (fitur utama)
 
@@ -124,6 +140,27 @@ Aturan menu:
 - Logika tampil otomatis: menu bertanggal hari ini (WIB) → jika tidak ada, menu terakhir sebelum hari ini → jika tidak ada, menu terdekat berikutnya. Pengunjung bisa memilih tanggal lain lewat dropdown.
 - Status "Aman dikonsumsi / Batas waktu terlewati" hanya muncul untuk menu hari ini.
 - Menu lama boleh dihapus berkala agar file tetap ringan (misalnya simpan 30 hari terakhir).
+
+## 3.5 Admin panel (`admin.html`)
+
+**Cara kerja:** token GitHub disimpan **terenkripsi** (PBKDF2-SHA256 310.000 iterasi + AES-GCM) di `data/admins.json`, satu salinan per admin, dikunci dengan passcode masing-masing. Login = passcode membuka token di browser. Setiap Simpan = 1 commit ke `main` lewat GitHub Contents API, atas nama akun pemilik token. Pesan commit mencantumkan nama admin. Website ter-update ±1–2 menit kemudian.
+
+| Level | Akses |
+|---|---|
+| `admin` | Menu & nilai gizi |
+| `superadmin` | Semua: menu, staff, relawan, sekolah & 3B, informasi, admin |
+
+Aturan keamanan:
+- **Token asli tidak boleh ditulis di file mana pun** di repo. Hanya bentuk terenkripsi di `admins.json`.
+- Passcode minimal 12 karakter dan harus unik antar admin. File terenkripsi bersifat publik, jadi passcode lemah bisa ditebak secara offline.
+- Pembatasan level hanya di tampilan; semua admin memegang token yang sama. Beri akses hanya ke orang yang dipercaya.
+- Menghapus admin **tidak** mencabut aksesnya. Setelah menghapus admin atau jika token/passcode bocor: buat token baru → tab Admin → **Ganti Token GitHub** → cabut token lama di GitHub.
+- `CONFIG.owner/repo/branch` di `admin.js` harus sesuai repo.
+
+**Membuat token GitHub** (akun `sppgkemantanagung`): Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.
+- Repository access: *Only select repositories* → `sppgkemantanagung.github.io`
+- Permissions: **Contents: Read and write** (Metadata read-only otomatis). Lainnya *No access*.
+- Expiration: maksimal 1 tahun; catat tanggalnya. Saat kedaluwarsa, semua admin gagal menyimpan (error 401) sampai token diganti.
 
 ## 4. Desain & warna (tema biru BGN)
 

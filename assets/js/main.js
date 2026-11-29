@@ -85,14 +85,6 @@
       return '<img src="' + esc(l.file) + '" alt="Logo ' + esc(l.nama) + '" title="' + esc(l.nama) + '" data-hide-on-error>';
     }).join(''));
 
-    var s = (p.statistik || []).map(function (st) {
-      return '<div class="col-6 col-sm-4 col-lg-6"><div class="stat-card">' +
-        '<i class="' + esc(st.ikon) + '"></i>' +
-        '<div class="stat-value">' + esc(st.nilai) + '</div>' +
-        '<div class="stat-label">' + esc(st.label) + '</div></div></div>';
-    }).join('');
-    $('#statistik').html(s);
-
     $('#misi').html((p.misi || []).map(function (m) { return '<li>' + esc(m) + '</li>'; }).join(''));
 
     var a = p.alamat || {};
@@ -154,6 +146,74 @@
     }).join(''));
     $('#totalRelawan').text(total);
     $('#totalTim').text(tim.length);
+  }
+
+  /* ---------------- Penerima manfaat (sekolah & 3B) ---------------- */
+
+  var JENIS_URUTAN = ['SD/MI', 'SMP', 'SMA', 'PAUD/KB/TK', 'Posyandu (3B)'];
+  var JENIS_IKON = {
+    'SD/MI': 'fa-solid fa-child-reaching', 'SMP': 'fa-solid fa-user-graduate', 'SMA': 'fa-solid fa-graduation-cap',
+    'PAUD/KB/TK': 'fa-solid fa-shapes', 'Posyandu (3B)': 'fa-solid fa-person-breastfeeding'
+  };
+
+  function jumlah(p) { return (+p.porsi_kecil || 0) + (+p.porsi_besar || 0); }
+  function angka(n) { return Number(n || 0).toLocaleString('id-ID'); }
+
+  function renderPenerima(list) {
+    if (!list.length) {
+      $('#daftarPenerima').html('<tr><td colspan="6" class="empty-state">Data belum tersedia.</td></tr>');
+      return;
+    }
+    var jenisAda = JENIS_URUTAN.filter(function (j) { return list.some(function (p) { return p.jenis === j; }); });
+    list.forEach(function (p) { if (jenisAda.indexOf(p.jenis) < 0) jenisAda.push(p.jenis); });
+
+    $('#ringkasanPenerima').html(jenisAda.map(function (j) {
+      var grup = list.filter(function (p) { return p.jenis === j; });
+      var total = grup.reduce(function (a, p) { return a + jumlah(p); }, 0);
+      return '<div class="col-6 col-md-4 col-lg"><div class="card-bgn jenis-card">' +
+        '<i class="' + (JENIS_IKON[j] || 'fa-solid fa-building') + '"></i>' +
+        '<div class="jenis-name">' + esc(j) + '</div>' +
+        '<div class="jenis-num">' + angka(total) + '</div>' +
+        '<div class="jenis-sub">' + grup.length + ' lembaga</div></div></div>';
+    }).join(''));
+
+    $('#filterPenerima').html(['Semua'].concat(jenisAda).map(function (j, i) {
+      return '<button type="button" class="btn btn-sm ' + (i === 0 ? 'btn-primary-bgn' : 'btn-outline-primary') + '" data-jenis="' + esc(j) + '">' + esc(j) + '</button>';
+    }).join('')).off('click').on('click', 'button', function () {
+      $(this).addClass('btn-primary-bgn').removeClass('btn-outline-primary')
+        .siblings().removeClass('btn-primary-bgn').addClass('btn-outline-primary');
+      tampilkan($(this).data('jenis'));
+    });
+
+    function tampilkan(jenis) {
+      var rows = jenis === 'Semua' ? list : list.filter(function (p) { return p.jenis === jenis; });
+      var tk = 0, tb = 0;
+      $('#daftarPenerima').html(rows.map(function (p, i) {
+        tk += +p.porsi_kecil || 0; tb += +p.porsi_besar || 0;
+        return '<tr><td>' + (i + 1) + '</td><td class="fw-semibold">' + esc(p.nama) + '</td>' +
+          '<td><span class="jenis-badge">' + esc(p.jenis) + '</span></td>' +
+          '<td class="text-end">' + angka(p.porsi_kecil) + '</td><td class="text-end">' + angka(p.porsi_besar) + '</td>' +
+          '<td class="text-end fw-bold">' + angka(jumlah(p)) + '</td></tr>';
+      }).join(''));
+      $('#totalPenerima').html('<tr><th colspan="3">Total</th><th class="text-end">' + angka(tk) + '</th>' +
+        '<th class="text-end">' + angka(tb) + '</th><th class="text-end">' + angka(tk + tb) + '</th></tr>');
+    }
+    tampilkan('Semua');
+  }
+
+  // Kartu angka di hero, dihitung otomatis dari data
+  function renderStatistik(penerima, relawan) {
+    var posyandu = penerima.filter(function (p) { return /posyandu/i.test(p.jenis); });
+    var stats = [
+      { ikon: 'fa-solid fa-children', nilai: penerima.reduce(function (a, p) { return a + jumlah(p); }, 0), label: 'Penerima Manfaat' },
+      { ikon: 'fa-solid fa-school', nilai: penerima.length - posyandu.length, label: 'Sekolah & PAUD' },
+      { ikon: 'fa-solid fa-person-breastfeeding', nilai: posyandu.length, label: 'Posyandu (3B)' },
+      { ikon: 'fa-solid fa-people-group', nilai: relawan.reduce(function (a, t) { return a + (t.anggota || []).length; }, 0), label: 'Relawan' }
+    ];
+    $('#statistik').html(stats.map(function (st) {
+      return '<div class="col-6"><div class="stat-card"><i class="' + st.ikon + '"></i>' +
+        '<div class="stat-value">' + angka(st.nilai) + '</div><div class="stat-label">' + st.label + '</div></div></div>';
+    }).join(''));
   }
 
   /* ---------------- Menu hari ini ---------------- */
@@ -307,8 +367,13 @@
     loadJSON('staff.json').done(renderStaff)
       .fail(function () { showError($('#daftarStaff'), 'Gagal memuat data staff.'); });
 
-    loadJSON('relawan.json').done(renderRelawan)
+    var reqRelawan = loadJSON('relawan.json').done(renderRelawan)
       .fail(function () { showError($('#daftarRelawan'), 'Gagal memuat data relawan.'); });
+
+    var reqPenerima = loadJSON('penerima.json').done(renderPenerima)
+      .fail(function () { $('#daftarPenerima').html('<tr><td colspan="6" class="empty-state">Gagal memuat data penerima.</td></tr>'); });
+
+    $.when(reqPenerima, reqRelawan).done(function (p, r) { renderStatistik(p[0], r[0]); });
   });
 
 })(jQuery);
