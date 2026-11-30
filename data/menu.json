@@ -94,6 +94,60 @@
   ],
   "daftar_menu": [
     {
+      "tanggal": "2026-12-01",
+      "menu": [
+        "Nasi Putih",
+        "Telur Bulat Goreng Lada Hitam",
+        "Tempe Mendoan",
+        "Susu Fullcream",
+        "Pisang",
+        "Sambal Hijau"
+      ],
+      "komponen": {
+        "karbohidrat": {
+          "nama": "Nasi Putih",
+          "bahan": "Nasi putih"
+        },
+        "protein_hewani": {
+          "nama": "Telur Bulat Goreng Lada Hitam",
+          "bahan": "Telur"
+        },
+        "protein_nabati": {
+          "nama": "Tempe Mendoan",
+          "bahan": "Tempe"
+        },
+        "sayur": {
+          "nama": "Susu Fullcream",
+          "bahan": "Susu"
+        },
+        "buah": {
+          "nama": "Pisang",
+          "bahan": "Pisang"
+        }
+      },
+      "pelengkap": [
+        "Sambal Hijau"
+      ],
+      "komposisi": "Nasi putih + Telur + Tempe + Susu + Pisang",
+      "gizi": {
+        "porsi_kecil": {
+          "kalori": 581.1,
+          "protein": 19.5,
+          "lemak": 32.2,
+          "karbohidrat": 50.6,
+          "serat": 2
+        },
+        "porsi_besar": {
+          "kalori": 676,
+          "protein": 23.6,
+          "lemak": 33.5,
+          "karbohidrat": 67.4,
+          "serat": 2.4
+        }
+      },
+      "catatan": ""
+    },
+    {
       "tanggal": "2026-11-30",
       "menu": [
         "Nasi Putih",
