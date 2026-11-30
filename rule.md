@@ -35,6 +35,8 @@ Aturan ini wajib diikuti setiap kali menambah atau mengubah website, supaya kode
 │       ├── logo/       # bgn.png, mbg.png, sppg.png
 │       ├── staff/      # Foto staff
 │       └── relawan/    # Foto relawan
+├── tools/
+│   └── log-pengunjung.gs  # Google Apps Script penerima log pengunjung (ditempel di Google)
 └── data/               # SEMUA konten yang bisa diedit
     ├── profil.json
     ├── staff.json
@@ -43,6 +45,7 @@ Aturan ini wajib diikuti setiap kali menambah atau mengubah website, supaya kode
     ├── menu.json
     ├── pic.enc.json    # Data PIC sekolah/posyandu, TERENKRIPSI (JANGAN diedit manual)
     ├── absen.enc.json  # Rekap absen relawan, TERENKRIPSI (JANGAN diedit manual)
+    ├── rahasia.enc.json # Kunci baca log pengunjung, TERENKRIPSI (JANGAN diedit manual)
     ├── absen-lampiran/ # Scan daftar hadir (.bin terenkripsi), dikelola dari admin
     └── admins.json     # Daftar admin + token terenkripsi (JANGAN diedit manual)
 ```
@@ -170,9 +173,11 @@ Aturan menu:
 | Level | Akses |
 |---|---|
 | `admin` | Menu & nilai gizi (dengan asisten: tempel tabel ahli gizi, isi otomatis dari riwayat, pemeriksaan). Daftar menu punya 4 tampilan: Kartu (default), Tabel, Daftar, Kalender — pilihan disimpan di browser. Kartu *Perlu Perhatian* menandai gizi belum lengkap, komponen kosong, lauk berulang ≤7 hari, dan porsi besar < porsi kecil |
-| `superadmin` | Semua: menu, staff, relawan, rekap absen, sekolah & 3B, informasi, admin |
+| `superadmin` | Semua: menu, staff, relawan, rekap absen, sekolah & 3B, informasi, log pengunjung, admin |
 
 **Rekap Absen** (superadmin, biasanya tiap Jumat): peserta = semua relawan + staff yang jabatannya mengandung *Admin* atau *Asisten Lapangan* (`ABSEN_STAFF` di `admin.js`). 1 periode **selalu Senin–Jumat**. Semua otomatis dihitung **hadir**; yang diinput hanya siapa tidak masuk (pilih nama lewat dropdown yang bisa dicari, boleh beberapa sekaligus), hari apa, dan keterangannya (Sakit / Izin / Alpa / Cuti). Hari yang tidak beroperasi ditandai dengan klik nama hari di tabel hasil, dan **penyebabnya wajib diisi** (tanggal merah, karhutla, dll.); hari itu tidak dihitung. Tidak ada kolom catatan. Tahap 1 = simpan rekap di web, tahap 2 = unggah scan daftar hadir (gambar/PDF, maks 15 MB, gambar besar dikecilkan ke 2400 px). Daftar peserta disimpan sebagai salinan per rekap, jadi rekap lama tidak berubah walaupun data relawan berubah (ada tombol *Perbarui daftar peserta*). Rekap dan lampiran **dienkripsi** dengan `dataKey` yang sama dengan PIC, karena repo publik. Tiap rekap bisa diunduh sebagai Excel.
+
+**Log Pengunjung** (superadmin): `main.js` (`catatKunjungan`) mengirim log anonim tiap kunjungan ke Google Apps Script (`tools/log-pengunjung.gs`) yang menyimpannya di Google Sheet: waktu, perangkat (HP/Tablet/Komputer), OS, browser, ukuran layar, sumber (referrer / `?utm_source=` / `?src=`), bahasa, zona waktu, koneksi, pengunjung baru/lama, lama di halaman, dan seberapa jauh di-scroll. **Tidak** menyimpan IP, nama, atau cookie; ID pengunjung = kode acak di localStorage. Tidak dikirim dari localhost, bot, atau perangkat yang pernah login admin (`localStorage.sppg_tanpa_log`, bisa diubah di tab Log). URL aplikasi web ada di `profil.json` (`log_url`, publik). Kunci baca disimpan terenkripsi di `rahasia.enc.json`. Grafik digambar sendiri dengan SVG/HTML tanpa library. Cara pasang ada di kepala file `.gs` dan di tab Log. Catatan: siapa pun yang tahu URL bisa mengirim log palsu; kalau angka tampak janggal, cek Google Sheet-nya.
 
 **Impor / ekspor Excel** (tab Relawan dan Sekolah & 3B): unduh template (berisi data saat ini untuk update, atau kosong untuk data baru), isi di Excel, unggah `.xlsx/.xls/.csv`. Pratinjau (baru / diubah / dihapus / error) tampil sebelum disimpan. Pencocokan: penerima lewat `ID` (atau nama), relawan lewat `Tim + Nama`. Mode *Sinkron penuh* menghapus data yang tidak ada di file. Kolom yang tidak ada di file tidak diubah.
 
