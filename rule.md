@@ -14,6 +14,7 @@ Aturan ini wajib diikuti setiap kali menambah atau mengubah website, supaya kode
   | Font Awesome | 6.5.2 | Ikon |
   | Google Fonts – Plus Jakarta Sans | – | Font utama |
 | SheetJS (xlsx) | 0.20.3 | Impor/ekspor Excel di admin panel (dimuat hanya saat dibutuhkan) |
+| Select2 (+ tema bootstrap-5 1.3.0) | 4.1.0-rc.0 | Dropdown nama yang bisa dicari di Rekap Absen (hanya `admin.html`) |
 | qrcode-generator | 1.4.4 | QR code pada tombol *Download Label QR* (dimuat hanya saat tombol diklik) |
 - Library baru boleh ditambah asal berbasis CDN dan tidak butuh build. Catat di tabel di atas.
 
@@ -171,7 +172,7 @@ Aturan menu:
 | `admin` | Menu & nilai gizi (dengan asisten: tempel tabel ahli gizi, isi otomatis dari riwayat, pemeriksaan). Daftar menu punya 4 tampilan: Kartu (default), Tabel, Daftar, Kalender — pilihan disimpan di browser. Kartu *Perlu Perhatian* menandai gizi belum lengkap, komponen kosong, lauk berulang ≤7 hari, dan porsi besar < porsi kecil |
 | `superadmin` | Semua: menu, staff, relawan, rekap absen, sekolah & 3B, informasi, admin |
 
-**Rekap Absen** (superadmin, biasanya tiap Jumat): peserta = semua relawan + staff yang jabatannya mengandung *Admin* atau *Asisten Lapangan* (`ABSEN_STAFF` di `admin.js`). Semua otomatis dihitung **hadir**; yang diinput hanya siapa tidak masuk, hari apa, dan keterangannya (Sakit / Izin / Alpa / Cuti). Tanggal libur diklik agar tidak dihitung. Tahap 1 = simpan rekap di web, tahap 2 = unggah scan daftar hadir (gambar/PDF, maks 15 MB, gambar besar dikecilkan ke 2400 px). Daftar peserta disimpan sebagai salinan per rekap, jadi rekap lama tidak berubah walaupun data relawan berubah (ada tombol *Perbarui daftar peserta*). Rekap dan lampiran **dienkripsi** dengan `dataKey` yang sama dengan PIC, karena repo publik. Tiap rekap bisa diunduh sebagai Excel.
+**Rekap Absen** (superadmin, biasanya tiap Jumat): peserta = semua relawan + staff yang jabatannya mengandung *Admin* atau *Asisten Lapangan* (`ABSEN_STAFF` di `admin.js`). 1 periode **selalu Senin–Jumat**. Semua otomatis dihitung **hadir**; yang diinput hanya siapa tidak masuk (pilih nama lewat dropdown yang bisa dicari, boleh beberapa sekaligus), hari apa, dan keterangannya (Sakit / Izin / Alpa / Cuti). Hari yang tidak beroperasi ditandai dengan klik nama hari di tabel hasil, dan **penyebabnya wajib diisi** (tanggal merah, karhutla, dll.); hari itu tidak dihitung. Tidak ada kolom catatan. Tahap 1 = simpan rekap di web, tahap 2 = unggah scan daftar hadir (gambar/PDF, maks 15 MB, gambar besar dikecilkan ke 2400 px). Daftar peserta disimpan sebagai salinan per rekap, jadi rekap lama tidak berubah walaupun data relawan berubah (ada tombol *Perbarui daftar peserta*). Rekap dan lampiran **dienkripsi** dengan `dataKey` yang sama dengan PIC, karena repo publik. Tiap rekap bisa diunduh sebagai Excel.
 
 **Impor / ekspor Excel** (tab Relawan dan Sekolah & 3B): unduh template (berisi data saat ini untuk update, atau kosong untuk data baru), isi di Excel, unggah `.xlsx/.xls/.csv`. Pratinjau (baru / diubah / dihapus / error) tampil sebelum disimpan. Pencocokan: penerima lewat `ID` (atau nama), relawan lewat `Tim + Nama`. Mode *Sinkron penuh* menghapus data yang tidak ada di file. Kolom yang tidak ada di file tidak diubah.
 
