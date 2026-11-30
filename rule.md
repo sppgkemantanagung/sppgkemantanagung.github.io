@@ -41,6 +41,8 @@ Aturan ini wajib diikuti setiap kali menambah atau mengubah website, supaya kode
     ├── penerima.json   # Sekolah & 3B
     ├── menu.json
     ├── pic.enc.json    # Data PIC sekolah/posyandu, TERENKRIPSI (JANGAN diedit manual)
+    ├── absen.enc.json  # Rekap absen relawan, TERENKRIPSI (JANGAN diedit manual)
+    ├── absen-lampiran/ # Scan daftar hadir (.bin terenkripsi), dikelola dari admin
     └── admins.json     # Daftar admin + token terenkripsi (JANGAN diedit manual)
 ```
 
@@ -167,7 +169,9 @@ Aturan menu:
 | Level | Akses |
 |---|---|
 | `admin` | Menu & nilai gizi (dengan asisten: tempel tabel ahli gizi, isi otomatis dari riwayat, pemeriksaan). Daftar menu punya 4 tampilan: Kartu (default), Tabel, Daftar, Kalender — pilihan disimpan di browser. Kartu *Perlu Perhatian* menandai gizi belum lengkap, komponen kosong, lauk berulang ≤7 hari, dan porsi besar < porsi kecil |
-| `superadmin` | Semua: menu, staff, relawan, sekolah & 3B, informasi, admin |
+| `superadmin` | Semua: menu, staff, relawan, rekap absen, sekolah & 3B, informasi, admin |
+
+**Rekap Absen** (superadmin, biasanya tiap Jumat): peserta = semua relawan + staff yang jabatannya mengandung *Admin* atau *Asisten Lapangan* (`ABSEN_STAFF` di `admin.js`). Semua otomatis dihitung **hadir**; yang diinput hanya siapa tidak masuk, hari apa, dan keterangannya (Sakit / Izin / Alpa / Cuti). Tanggal libur diklik agar tidak dihitung. Tahap 1 = simpan rekap di web, tahap 2 = unggah scan daftar hadir (gambar/PDF, maks 15 MB, gambar besar dikecilkan ke 2400 px). Daftar peserta disimpan sebagai salinan per rekap, jadi rekap lama tidak berubah walaupun data relawan berubah (ada tombol *Perbarui daftar peserta*). Rekap dan lampiran **dienkripsi** dengan `dataKey` yang sama dengan PIC, karena repo publik. Tiap rekap bisa diunduh sebagai Excel.
 
 **Impor / ekspor Excel** (tab Relawan dan Sekolah & 3B): unduh template (berisi data saat ini untuk update, atau kosong untuk data baru), isi di Excel, unggah `.xlsx/.xls/.csv`. Pratinjau (baru / diubah / dihapus / error) tampil sebelum disimpan. Pencocokan: penerima lewat `ID` (atau nama), relawan lewat `Tim + Nama`. Mode *Sinkron penuh* menghapus data yang tidak ada di file. Kolom yang tidak ada di file tidak diubah.
 

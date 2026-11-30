@@ -24,6 +24,7 @@
     relawan: 'data/relawan.json',
     penerima: 'data/penerima.json',
     pic: 'data/pic.enc.json',
+    absen: 'data/absen.enc.json',
     profil: 'data/profil.json',
     admins: 'data/admins.json'
   };
@@ -52,6 +53,7 @@
 
   var session = null;   // { id, nama, role, token, dataKey }
   var store = {};       // { key: { data, sha, plain? } }
+  var ENC_FILES = ['pic', 'absen'];   // file terenkripsi dengan dataKey
   var currentTab = null;
 
   /* =====================================================
@@ -238,10 +240,10 @@
       var r = await gh('GET', FILES[key]);
       store[key] = { data: JSON.parse(b64ToUtf8(r.content)), sha: r.sha };
     } catch (e) {
-      if (key === 'pic' && e.status === 404) store[key] = { data: {}, sha: undefined };
+      if (ENC_FILES.indexOf(key) >= 0 && e.status === 404) store[key] = { data: {}, sha: undefined };
       else throw e;
     }
-    if (key === 'pic') store.pic.plain = await decryptData(store.pic.data);
+    if (ENC_FILES.indexOf(key) >= 0) store[key].plain = await decryptData(store[key].data);
     return store[key];
   }
 
@@ -262,15 +264,17 @@
     }
   }
 
-  async function savePic(plain, pesan) {
+  async function saveEnc(key, plain, pesan, ket) {
     var enc = await encryptData(plain);
-    await saveFile('pic', {
+    await saveFile(key, {
       versi: 1,
-      keterangan: 'Data PIC terenkripsi. Hanya bisa dibaca lewat admin panel.',
+      keterangan: ket + ' terenkripsi. Hanya bisa dibaca lewat admin panel.',
       iv: enc.iv, data: enc.data
     }, pesan);
-    store.pic.plain = plain;
+    store[key].plain = plain;
   }
+
+  function savePic(plain, pesan) { return saveEnc('pic', plain, pesan, 'Data PIC'); }
 
   async function uploadImage(folder, nama, dataUrl) {
     var path = 'assets/img/' + folder + '/' + slug(nama) + '-' + Date.now() + '.jpg';
@@ -2304,6 +2308,588 @@
   }
 
   /* =====================================================
+     Rekap Absen (superadmin)
+     - Peserta = semua relawan + staff berjabatan Admin / Asisten Lapangan.
+     - Semua dihitung HADIR; yang diinput hanya siapa tidak masuk di tanggal apa.
+     - Tahap 1: rekap di web. Tahap 2: unggah scan daftar hadir (gambar/PDF).
+     - Data (absen.enc.json) & lampiran dienkripsi dengan dataKey karena repo publik.
+     ===================================================== */
+
+  var ABSEN_STAFF = /admin|asisten\s*lapangan/i;
+  var KET_ABSEN = [
+    { k: 'S', label: 'Sakit', cls: 'ab-s' },
+    { k: 'I', label: 'Izin', cls: 'ab-i' },
+    { k: 'A', label: 'Alpa', cls: 'ab-a' },
+    { k: 'C', label: 'Cuti', cls: 'ab-c' }
+  ];
+  var SIKLUS_ABSEN = ['', 'S', 'I', 'A', 'C'];
+  var LAMPIRAN_DIR = 'data/absen-lampiran/';
+  var MAX_LAMPIRAN = 15 * 1024 * 1024;
+
+  function escA(s) { return esc(s).replace(/"/g, '&quot;'); }
+  function ketAbsen(k) { return KET_ABSEN.filter(function (x) { return x.k === k; })[0] || KET_ABSEN[2]; }
+  function tambahHari(iso, n) { var d = parseISO(iso); d.setDate(d.getDate() + n); return toISO(d); }
+  function seninDari(iso) { var d = parseISO(iso); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return toISO(d); }
+  function rentangTgl(a, b) { var out = []; for (var t = a; t && t <= b && out.length < 31; t = tambahHari(t, 1)) out.push(t); return out; }
+  function akhirPekan(iso) { var g = parseISO(iso).getDay(); return g === 0 || g === 6; }
+  function hariPendek(iso) {
+    var d = parseISO(iso);
+    return d.toLocaleDateString('id-ID', { weekday: 'short' }) + ' ' + d.getDate();
+  }
+  function labelPeriode(r) {
+    var a = parseISO(r.mulai), b = parseISO(r.selesai);
+    if (!a || !b) return '';
+    var bln = function (d) { return d.toLocaleDateString('id-ID', { month: 'short' }); };
+    if (a.getFullYear() !== b.getFullYear()) return a.getDate() + ' ' + bln(a) + ' ' + a.getFullYear() + ' – ' + b.getDate() + ' ' + bln(b) + ' ' + b.getFullYear();
+    if (a.getMonth() !== b.getMonth()) return a.getDate() + ' ' + bln(a) + ' – ' + b.getDate() + ' ' + bln(b) + ' ' + b.getFullYear();
+    return (a.getDate() === b.getDate() ? '' : a.getDate() + '–') + b.getDate() + ' ' + bln(b) + ' ' + b.getFullYear();
+  }
+  function ukuranFile(n) { return n >= 1048576 ? formatAngka(n / 1048576, true) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+
+  function absenData() {
+    var p = store.absen.plain;
+    if (!p || typeof p !== 'object') p = store.absen.plain = {};
+    if (!Array.isArray(p.rekap)) p.rekap = [];
+    return p;
+  }
+  function rekapById(id) { return absenData().rekap.filter(function (r) { return r.id === id; })[0]; }
+
+  // Daftar peserta terbaru: staff (Admin / Asisten Lapangan) lalu relawan per tim.
+  function pesertaAbsen() {
+    var out = [], ada = {};
+    function tambah(nama, kelompok, ket) {
+      var n = String(nama || '').trim();
+      if (!n || ada[norm(n)]) return;
+      ada[norm(n)] = true;
+      out.push({ nama: n, kelompok: kelompok, ket: ket || '' });
+    }
+    (store.staff.data || []).forEach(function (s) { if (ABSEN_STAFF.test(s.jabatan || '')) tambah(s.nama, 'Staff', s.jabatan); });
+    (store.relawan.data || []).forEach(function (t) { (t.anggota || []).forEach(function (m) { tambah(m.nama, t.tim, m.peran); }); });
+    return out;
+  }
+
+  function hitungRekap(r) {
+    var hari = r.hari || [], peserta = r.peserta || [], tot = { S: 0, I: 0, A: 0, C: 0 }, per = {}, perHari = {};
+    hari.forEach(function (t) { perHari[t] = 0; });
+    peserta.forEach(function (p) {
+      var a = (r.absen || {})[p.nama] || {}, c = { S: 0, I: 0, A: 0, C: 0, hadir: 0 };
+      hari.forEach(function (t) {
+        var k = a[t];
+        if (k && c[k] != null) { c[k]++; tot[k]++; } else { c.hadir++; perHari[t]++; }
+      });
+      per[p.nama] = c;
+    });
+    var slot = hari.length * peserta.length, tidak = tot.S + tot.I + tot.A + tot.C;
+    return { per: per, perHari: perHari, tot: tot, slot: slot, tidak: tidak, hadir: slot - tidak, persen: slot ? (slot - tidak) / slot * 100 : 100 };
+  }
+
+  function chipsKet(tot, kosong) {
+    var h = KET_ABSEN.filter(function (x) { return tot[x.k]; }).map(function (x) {
+      return '<span class="ab-chip ' + x.cls + '">' + x.k + ' ' + tot[x.k] + '</span>';
+    }).join('');
+    return h || (kosong == null ? '<span class="text-muted">—</span>' : kosong);
+  }
+
+  /* ---------- Panel utama ---------- */
+
+  function renderAbsen($c) {
+    var data = absenData(), today = todayISO(), mg = seninDari(today), jm = tambahHari(mg, 4);
+    var list = data.rekap.slice().sort(function (a, b) { return a.mulai < b.mulai ? 1 : -1; });
+    var ini = list.filter(function (r) { return r.mulai <= jm && r.selesai >= mg; })[0];
+    var peserta = pesertaAbsen(), g = parseISO(today).getDay();
+    var waktunya = g === 5 || g === 6 || g === 0;
+    var adaLampiran = ini && (ini.lampiran || []).length;
+
+    var head = panelHead('Rekap Absen',
+      'Relawan + Admin + Asisten Lapangan · <strong>' + peserta.length + '</strong> orang. Semua dihitung <strong>hadir</strong> — cukup input yang tidak masuk.',
+      '<div class="d-flex gap-2 flex-wrap"><button class="btn btn-outline-primary" data-ab="lain"><i class="fa-regular fa-calendar-plus me-1"></i>Periode Lain</button>' +
+      '<button class="btn btn-primary-bgn" data-ab="' + (ini ? 'edit' : 'baru') + '"' + (ini ? ' data-id="' + esc(ini.id) + '"' : '') + '><i class="fa-solid fa-clipboard-check me-1"></i>Rekap Minggu Ini</button></div>');
+
+    // --- Kartu 1: dua tahap minggu ini
+    function langkah(no, done, judul, ket, tombol) {
+      return '<li class="' + (done ? 'done' : '') + '"><span class="ab-step-no">' + (done ? '<i class="fa-solid fa-check"></i>' : no) + '</span>' +
+        '<div class="ab-step-txt"><b>' + judul + '</b><small>' + ket + '</small></div>' + tombol + '</li>';
+    }
+    var h1 = ini ? hitungRekap(ini) : null;
+    var kartuTahap = '<div class="mcard' + (waktunya && !(ini && adaLampiran) ? ' mcard-warn' : '') + '">' +
+      '<div class="mcard-head"><span><i class="fa-solid fa-calendar-week me-2"></i>Minggu Ini · ' + esc(labelPeriode({ mulai: mg, selesai: jm })) + '</span>' +
+      '<small class="fw-bold ' + (ini && adaLampiran ? 'text-success' : 'text-warning-emphasis') + '">' +
+      (ini && adaLampiran ? 'Selesai' : waktunya ? 'Waktunya rekap!' : 'Rekap tiap Jumat') + '</small></div>' +
+      '<ol class="ab-steps">' +
+      langkah(1, !!ini, 'Rekap di web',
+        ini ? esc(h1.tidak ? h1.tidak + ' hari tidak masuk · kehadiran ' + formatAngka(h1.persen, true) + '%' : 'Semua hadir penuh') : 'Input siapa yang tidak masuk',
+        ini ? '<button class="btn btn-sm btn-outline-primary" data-ab="edit" data-id="' + esc(ini.id) + '"><i class="fa-solid fa-pen me-1"></i>Ubah</button>'
+          : '<button class="btn btn-sm btn-primary-bgn" data-ab="baru"><i class="fa-solid fa-play me-1"></i>Mulai</button>') +
+      langkah(2, !!adaLampiran, 'Upload scan daftar hadir',
+        adaLampiran ? adaLampiran + ' file terlampir' : 'Gambar atau PDF yang sudah ditandatangani',
+        '<button class="btn btn-sm ' + (adaLampiran ? 'btn-outline-primary' : 'btn-accent') + '" data-ab="upload"' + (ini ? ' data-id="' + esc(ini.id) + '"' : ' disabled title="Selesaikan tahap 1 dulu"') + '><i class="fa-solid fa-cloud-arrow-up me-1"></i>' + (adaLampiran ? 'Tambah' : 'Upload') + '</button>') +
+      '</ol></div>';
+
+    // --- Kartu 2: ringkasan minggu ini / cara kerja
+    var kartuRingkas;
+    if (ini) {
+      var absenOrang = ini.peserta.map(function (p) { return { p: p, c: h1.per[p.nama] }; })
+        .filter(function (x) { return x.c && x.c.hadir < ini.hari.length; })
+        .sort(function (a, b) { return a.c.hadir - b.c.hadir; });
+      kartuRingkas = '<div class="mcard"><div class="mcard-head"><span><i class="fa-solid fa-chart-simple me-2"></i>Kehadiran Minggu Ini</span><small class="text-muted">' + ini.hari.length + ' hari kerja</small></div>' +
+        '<div class="ab-big"><span class="ab-big-num">' + formatAngka(h1.persen, true) + '%</span><div class="ab-bar"><span style="width:' + h1.persen.toFixed(1) + '%"></span></div>' +
+        '<div class="ab-big-sub">' + h1.hadir + ' dari ' + h1.slot + ' kehadiran · ' + chipsKet(h1.tot, '<span class="text-success fw-bold">tanpa absen</span>') + '</div></div>' +
+        (absenOrang.length ? '<ul class="ab-who">' + absenOrang.slice(0, 5).map(function (x) {
+          var a = ini.absen[x.p.nama] || {};
+          return '<li><span>' + esc(x.p.nama) + '</span><span>' + ini.hari.filter(function (t) { return a[t]; }).map(function (t) {
+            var k = ketAbsen(a[t]); return '<span class="ab-chip ' + k.cls + '" title="' + escA(k.label) + '">' + esc(hariPendek(t)) + ' ' + k.k + '</span>';
+          }).join('') + '</span></li>';
+        }).join('') + (absenOrang.length > 5 ? '<li class="text-muted small">+' + (absenOrang.length - 5) + ' orang lainnya</li>' : '') + '</ul>' : '') + '</div>';
+    } else {
+      var grup = {};
+      peserta.forEach(function (p) { grup[p.kelompok] = (grup[p.kelompok] || 0) + 1; });
+      kartuRingkas = '<div class="mcard"><div class="mcard-head"><span><i class="fa-solid fa-lightbulb me-2"></i>Cara Rekap</span></div>' +
+        '<ol class="ab-how"><li>Klik <b>Rekap Minggu Ini</b> — semua otomatis <b>hadir</b>.</li><li>Ketik nama yang <b>tidak masuk</b>, pilih hari &amp; keterangan, klik Tambah.</li><li>Simpan, lalu <b>upload scan</b> daftar hadir.</li></ol>' +
+        '<div class="ab-grp-list">' + Object.keys(grup).map(function (k) { return '<span>' + esc(k) + ' <b>' + grup[k] + '</b></span>'; }).join('') + '</div></div>';
+    }
+
+    // --- Riwayat
+    var riwayat = list.length ? '<div class="table-responsive"><table class="table ab-table align-middle mb-0"><thead><tr>' +
+      '<th>Periode</th><th class="text-center">Hari</th><th>Kehadiran</th><th>Tidak Masuk</th><th>Scan Daftar Hadir</th><th class="text-end">Aksi</th></tr></thead><tbody>' +
+      list.map(function (r) {
+        var h = hitungRekap(r), lamp = r.lampiran || [];
+        return '<tr' + (r === ini ? ' class="is-now"' : '') + '><td><b>' + esc(labelPeriode(r)) + '</b>' + (r === ini ? ' <span class="badge text-bg-primary">Minggu ini</span>' : '') +
+          (r.catatan ? '<div class="small text-muted text-truncate ab-note" title="' + escA(r.catatan) + '"><i class="fa-regular fa-note-sticky me-1"></i>' + esc(r.catatan) + '</div>' : '') + '</td>' +
+          '<td class="text-center">' + r.hari.length + '</td>' +
+          '<td><div class="ab-mini"><div class="ab-bar"><span style="width:' + h.persen.toFixed(1) + '%"></span></div><b>' + formatAngka(h.persen, true) + '%</b></div></td>' +
+          '<td>' + chipsKet(h.tot) + '</td>' +
+          '<td>' + (lamp.length ? lamp.map(function (m, li) {
+            var pdf = /pdf/.test(m.tipe);
+            return '<span class="ab-file"><button class="btn btn-link btn-sm p-0" data-ab="lihat" data-id="' + esc(r.id) + '" data-li="' + li + '" title="' + escA(m.nama + ' · ' + ukuranFile(m.ukuran)) + '">' +
+              '<i class="fa-regular ' + (pdf ? 'fa-file-pdf' : 'fa-file-image') + ' me-1"></i>' + esc(m.nama.length > 22 ? m.nama.slice(0, 20) + '…' : m.nama) + '</button>' +
+              '<button class="ab-x" data-ab="unduh" data-id="' + esc(r.id) + '" data-li="' + li + '" title="Unduh"><i class="fa-solid fa-download"></i></button>' +
+              '<button class="ab-x" data-ab="dell" data-id="' + esc(r.id) + '" data-li="' + li + '" title="Hapus lampiran"><i class="fa-solid fa-xmark"></i></button></span>';
+          }).join('') : '<span class="badge text-bg-warning">Belum upload</span>') + '</td>' +
+          '<td class="text-end text-nowrap">' +
+          '<button class="btn ' + (lamp.length ? 'btn-light' : 'btn-accent') + ' btn-icon" data-ab="upload" data-id="' + esc(r.id) + '" title="Upload scan"><i class="fa-solid fa-cloud-arrow-up"></i></button> ' +
+          '<button class="btn btn-light btn-icon" data-ab="xls" data-id="' + esc(r.id) + '" title="Unduh Excel"><i class="fa-solid fa-file-excel"></i></button> ' +
+          '<button class="btn btn-outline-primary btn-icon" data-ab="edit" data-id="' + esc(r.id) + '" title="Edit"><i class="fa-solid fa-pen"></i></button> ' +
+          '<button class="btn btn-outline-danger btn-icon" data-ab="del" data-id="' + esc(r.id) + '" title="Hapus"><i class="fa-solid fa-trash"></i></button></td></tr>';
+      }).join('') + '</tbody></table></div>'
+      : '<div class="text-center text-muted p-4"><i class="fa-regular fa-folder-open fa-2x mb-2 d-block"></i>Belum ada rekap absen.</div>';
+
+    $c.html(head +
+      '<div class="row g-3 mb-3"><div class="col-lg-7">' + kartuTahap + '</div><div class="col-lg-5">' + kartuRingkas + '</div></div>' +
+      '<div class="card"><div class="card-header fw-bold"><i class="fa-solid fa-clock-rotate-left me-2 text-primary"></i>Riwayat Rekap</div>' + riwayat + '</div>');
+
+    $c.on('click', '[data-ab]', run(async function () {
+      var act = $(this).data('ab'), id = $(this).data('id'), li = +$(this).data('li');
+      var r = id ? rekapById(id) : null;
+      if (act === 'baru') return bukaRekap(null);
+      if (act === 'lain') return bukaRekap(null, true);
+      if (!r) return;
+      if (act === 'edit') return bukaRekap(r.id);
+      if (act === 'upload') return bukaUpload(r.id);
+      if (act === 'xls') return eksporAbsen(r);
+      if (act === 'lihat') return bukaLampiran(r.lampiran[li], false);
+      if (act === 'unduh') return bukaLampiran(r.lampiran[li], true);
+      if (act === 'dell') return hapusLampiran(r.id, li);
+      if (act === 'del') return hapusRekap(r.id);
+    }));
+  }
+
+  /* ---------- Tahap 1: editor rekap ---------- */
+
+  function bukaRekap(id, periodeLain) {
+    var data = absenData(), mg = seninDari(todayISO());
+    if (!id && !periodeLain) {
+      var ada = data.rekap.filter(function (r) { return r.mulai <= tambahHari(mg, 4) && r.selesai >= mg; })[0];
+      if (ada) id = ada.id;
+    }
+    var lama = id ? rekapById(id) : null;
+    if (!lama && periodeLain) {
+      // usulkan minggu terakhir yang belum direkap
+      for (var w = 0; w < 26; w++) {
+        var m = tambahHari(mg, -7 * w), f = tambahHari(m, 4);
+        if (!data.rekap.some(function (r) { return r.mulai <= f && r.selesai >= m; })) { mg = m; break; }
+      }
+    }
+    var d = lama ? clone(lama) : {
+      id: newId('absen'), mulai: mg, selesai: tambahHari(mg, 4), peserta: pesertaAbsen(), absen: {}, catatan: ''
+    };
+    if (!d.absen) d.absen = {};
+    var libur = {};
+    rentangTgl(d.mulai, d.selesai).forEach(function (t) { libur[t] = lama ? (d.hari || []).indexOf(t) < 0 : akhirPekan(t); });
+    var pilih = {}, ket = 'I';
+
+    // Peserta berubah sejak rekap dibuat?
+    var kini = pesertaAbsen(), nmKini = kini.map(function (p) { return p.nama; }), nmSnap = d.peserta.map(function (p) { return p.nama; });
+    var tambahan = nmKini.filter(function (n) { return nmSnap.indexOf(n) < 0; }), hilang = nmSnap.filter(function (n) { return nmKini.indexOf(n) < 0; });
+
+    function hariAktif() { return rentangTgl(d.mulai, d.selesai).filter(function (t) { return !libur[t]; }); }
+
+    var html =
+      (lama && (tambahan.length || hilang.length) ? '<div class="alert alert-info py-2 d-flex align-items-center gap-2 flex-wrap" id="abSyncBox"><i class="fa-solid fa-users-gear"></i>' +
+        '<span class="me-auto">Data relawan/staff berubah sejak rekap ini dibuat' + (tambahan.length ? ' · <b>+' + tambahan.length + '</b> baru' : '') + (hilang.length ? ' · <b>−' + hilang.length + '</b> tidak ada lagi' : '') + '.</span>' +
+        '<button type="button" class="btn btn-sm btn-primary-bgn" id="abSync">Perbarui daftar peserta</button></div>' : '') +
+      '<div class="ab-sec"><div class="ab-sec-title"><span class="ab-num">1</span>Periode &amp; hari kerja</div>' +
+      '<div class="row g-2 align-items-end"><div class="col-6 col-md-3"><label class="form-label small mb-1" for="abMulai">Dari</label><input type="date" class="form-control" id="abMulai" value="' + esc(d.mulai) + '"></div>' +
+      '<div class="col-6 col-md-3"><label class="form-label small mb-1" for="abSelesai">Sampai</label><input type="date" class="form-control" id="abSelesai" value="' + esc(d.selesai) + '"></div>' +
+      '<div class="col-md-6 small text-muted">Klik tanggal untuk menandai <b>libur</b> (tidak dihitung).</div></div>' +
+      '<div class="ab-days" id="abDays"></div></div>' +
+
+      '<div class="ab-sec ab-quick"><div class="ab-sec-title"><span class="ab-num">2</span>Siapa yang tidak masuk? <small class="text-muted fw-normal ms-1">yang tidak diinput = hadir</small></div>' +
+      '<div class="row g-2">' +
+      '<div class="col-lg-4"><label class="form-label small mb-1" for="abNama">Nama</label><input class="form-control" id="abNama" list="abNamaDl" placeholder="Ketik nama…" autocomplete="off"><datalist id="abNamaDl"></datalist></div>' +
+      '<div class="col-lg-5"><label class="form-label small mb-1">Hari</label><div class="ab-pick" id="abPick"></div></div>' +
+      '<div class="col-lg-3"><label class="form-label small mb-1">Keterangan</label><div class="ab-ket" id="abKet"></div></div></div>' +
+      '<div class="d-flex align-items-center gap-2 mt-2"><button type="button" class="btn btn-accent" id="abTambah"><i class="fa-solid fa-user-minus me-1"></i>Tambah</button>' +
+      '<span class="small text-danger d-none" id="abErr"></span><span class="small text-muted ms-auto d-none d-md-inline">Tekan <kbd>Enter</kbd> di kolom nama untuk menambah</span></div>' +
+      '<div id="abList" class="mt-2"></div></div>' +
+
+      '<div class="ab-sec"><div class="ab-sec-title"><span class="ab-num">3</span>Hasil rekap <small class="text-muted fw-normal ms-1">klik kotak untuk mengubah: ✓ → S → I → A → C</small></div>' +
+      '<div id="abMatrix"></div></div>' +
+
+      '<div class="ab-sec mb-0"><label class="form-label small mb-1" for="abCatatan">Catatan (opsional)</label>' +
+      '<textarea class="form-control" id="abCatatan" rows="2" placeholder="mis. Rabu libur nasional">' + esc(d.catatan || '') + '</textarea></div>';
+
+    openModal({
+      title: (lama ? 'Edit' : 'Tahap 1 —') + ' Rekap Absen · ' + labelPeriode(d),
+      xl: true,
+      html: html,
+      submitLabel: 'Simpan Rekap',
+      onMount: function ($b) {
+        function setAbsen(nama, t, k) {
+          if (k) (d.absen[nama] = d.absen[nama] || {})[t] = k;
+          else if (d.absen[nama]) { delete d.absen[nama][t]; if (!Object.keys(d.absen[nama]).length) delete d.absen[nama]; }
+        }
+        function renderNamaDl() {
+          $b.find('#abNamaDl').html(d.peserta.map(function (p) { return '<option value="' + escA(p.nama) + '">' + esc(p.kelompok) + '</option>'; }).join(''));
+        }
+        function renderDays() {
+          $b.find('#abDays').html(rentangTgl(d.mulai, d.selesai).map(function (t) {
+            var x = parseISO(t);
+            return '<button type="button" class="ab-day' + (libur[t] ? ' off' : '') + '" data-day="' + t + '" aria-pressed="' + !libur[t] + '">' +
+              '<small>' + esc(x.toLocaleDateString('id-ID', { weekday: 'short' })) + '</small><b>' + x.getDate() + '</b><small>' + (libur[t] ? 'Libur' : 'Kerja') + '</small></button>';
+          }).join(''));
+        }
+        function renderPick() {
+          var h = hariAktif();
+          Object.keys(pilih).forEach(function (t) { if (h.indexOf(t) < 0) delete pilih[t]; });
+          var semua = h.length && h.every(function (t) { return pilih[t]; });
+          $b.find('#abPick').html('<button type="button" class="ab-pk ab-pk-all' + (semua ? ' on' : '') + '" data-pk="*">Semua</button>' +
+            h.map(function (t) { return '<button type="button" class="ab-pk' + (pilih[t] ? ' on' : '') + '" data-pk="' + t + '">' + esc(hariPendek(t)) + '</button>'; }).join(''));
+        }
+        function renderKet() {
+          $b.find('#abKet').html(KET_ABSEN.map(function (x) {
+            return '<button type="button" class="ab-kt ' + x.cls + (ket === x.k ? ' on' : '') + '" data-kt="' + x.k + '">' + esc(x.label) + '</button>';
+          }).join(''));
+        }
+        function renderList() {
+          var h = hariAktif(), rows = [], n = 0;
+          d.peserta.forEach(function (p, i) {
+            var a = d.absen[p.nama]; if (!a) return;
+            var ts = h.filter(function (t) { return a[t]; });
+            if (ts.length) { rows.push({ p: p, i: i, a: a, ts: ts }); n += ts.length; }
+          });
+          $b.find('#abList').html(rows.length
+            ? '<div class="ab-list-title">Tidak masuk: <b>' + rows.length + ' orang</b> · ' + n + ' hari</div>' + rows.map(function (x) {
+              return '<div class="ab-row"><span class="ab-row-nama">' + esc(x.p.nama) + ' <small>' + esc(x.p.kelompok) + '</small></span><span class="ab-row-tags">' +
+                x.ts.map(function (t) {
+                  var k = ketAbsen(x.a[t]);
+                  return '<span class="ab-tag ' + k.cls + '">' + esc(hariPendek(t)) + ' · ' + esc(k.label) +
+                    '<button type="button" class="ab-tag-x" data-n="' + x.i + '" data-t="' + t + '" aria-label="Hapus">&times;</button></span>';
+                }).join('') + '</span></div>';
+            }).join('')
+            : '<div class="ab-empty"><i class="fa-solid fa-circle-check"></i> Belum ada yang tidak masuk — semua dihitung <b>hadir</b>.</div>');
+        }
+        function renderMatrix() {
+          var h = hariAktif(), st = hitungRekap({ hari: h, peserta: d.peserta, absen: d.absen }), grup = null;
+          var out = '<div class="ab-sum"><span><b>' + d.peserta.length + '</b> orang</span><span><b>' + h.length + '</b> hari kerja</span>' +
+            '<span>Hadir <b>' + st.hadir + '</b>/' + st.slot + ' (' + formatAngka(st.persen, true) + '%)</span>' + chipsKet(st.tot, '') + '</div>';
+          if (!h.length) { $b.find('#abMatrix').html(out + '<div class="text-muted small p-2">Tidak ada hari kerja di periode ini.</div>'); return; }
+          out += '<div class="table-responsive ab-mwrap"><table class="ab-matrix"><thead><tr><th class="ab-nm">Nama</th>' +
+            h.map(function (t) { return '<th>' + esc(hariPendek(t)) + '</th>'; }).join('') + '<th>Hadir</th></tr></thead><tbody>';
+          d.peserta.forEach(function (p, i) {
+            if (p.kelompok !== grup) { grup = p.kelompok; out += '<tr class="ab-grp"><td colspan="' + (h.length + 2) + '">' + esc(grup) + '</td></tr>'; }
+            var a = d.absen[p.nama] || {}, c = st.per[p.nama];
+            out += '<tr><td class="ab-nm">' + esc(p.nama) + (p.ket ? ' <small>' + esc(p.ket) + '</small>' : '') + '</td>' + h.map(function (t) {
+              var k = a[t] ? ketAbsen(a[t]) : null;
+              return '<td><button type="button" class="ab-cell ' + (k ? k.cls : 'ab-h') + '" data-n="' + i + '" data-t="' + t + '" title="' + escA(hariPendek(t) + ': ' + (k ? k.label : 'Hadir')) + '">' + (k ? k.k : '✓') + '</button></td>';
+            }).join('') + '<td class="ab-tot' + (c.hadir < h.length ? ' kurang' : '') + '">' + c.hadir + '/' + h.length + '</td></tr>';
+          });
+          out += '</tbody><tfoot><tr><td class="ab-nm">Hadir per hari</td>' + h.map(function (t) { return '<td>' + st.perHari[t] + '</td>'; }).join('') + '<td></td></tr></tfoot></table></div>';
+          $b.find('#abMatrix').html(out);
+        }
+        function renderSemua() { renderDays(); renderPick(); renderList(); renderMatrix(); }
+        function err(msg) { $b.find('#abErr').text(msg).toggleClass('d-none', !msg); }
+
+        function cariPeserta(q) {
+          var n = norm(q), sama = d.peserta.filter(function (p) { return norm(p.nama) === n; });
+          if (sama.length) return sama[0];
+          var mirip = d.peserta.filter(function (p) { return norm(p.nama).indexOf(n) >= 0; });
+          if (mirip.length === 1) return mirip[0];
+          err(mirip.length ? 'Ada ' + mirip.length + ' nama yang cocok, ketik lebih lengkap.' : 'Nama "' + q + '" tidak ada di daftar peserta.');
+          return null;
+        }
+        function tambah() {
+          err('');
+          var $n = $b.find('#abNama'), q = $n.val().trim();
+          if (!q) { $n.trigger('focus'); return; }
+          var p = cariPeserta(q); if (!p) return;
+          var ts = Object.keys(pilih).filter(function (t) { return pilih[t]; });
+          if (!ts.length) { err('Pilih minimal satu hari.'); return; }
+          ts.forEach(function (t) { setAbsen(p.nama, t, ket); });
+          pilih = {};
+          $n.val('').trigger('focus');
+          renderPick(); renderList(); renderMatrix();
+        }
+
+        renderNamaDl(); renderKet(); renderSemua();
+
+        $b.on('change', '#abMulai, #abSelesai', function () {
+          var a = $b.find('#abMulai').val(), z = $b.find('#abSelesai').val();
+          if (!a || !z) return;
+          if (z < a) { z = a; $b.find('#abSelesai').val(z); }
+          if (rentangTgl(a, z).length > 14) { z = tambahHari(a, 13); $b.find('#abSelesai').val(z); toast('Periode maksimal 14 hari.', 'error'); }
+          rentangTgl(a, z).forEach(function (t) { if (libur[t] == null) libur[t] = akhirPekan(t); });
+          d.mulai = a; d.selesai = z;
+          $('#formModal .modal-title').text((lama ? 'Edit' : 'Tahap 1 —') + ' Rekap Absen · ' + labelPeriode(d));
+          renderSemua();
+        })
+          .on('click', '.ab-day', function () { var t = $(this).data('day'); libur[t] = !libur[t]; renderSemua(); })
+          .on('click', '.ab-pk', function () {
+            var t = $(this).data('pk'), h = hariAktif();
+            if (t === '*') { var on = !h.every(function (x) { return pilih[x]; }); h.forEach(function (x) { pilih[x] = on; }); }
+            else pilih[t] = !pilih[t];
+            err(''); renderPick();
+          })
+          .on('click', '.ab-kt', function () { ket = $(this).data('kt'); renderKet(); })
+          .on('click', '#abTambah', tambah)
+          .on('keydown', '#abNama', function (e) { if (e.key === 'Enter') { e.preventDefault(); tambah(); } })
+          .on('click', '.ab-tag-x', function () { setAbsen(d.peserta[+$(this).data('n')].nama, $(this).data('t'), ''); renderList(); renderMatrix(); })
+          .on('click', '.ab-cell', function () {
+            var nama = d.peserta[+$(this).data('n')].nama, t = $(this).data('t'), k = (d.absen[nama] || {})[t] || '';
+            setAbsen(nama, t, SIKLUS_ABSEN[(SIKLUS_ABSEN.indexOf(k) + 1) % SIKLUS_ABSEN.length]);
+            renderList(); renderMatrix();
+          })
+          .on('click', '#abSync', function () {
+            var nmBaru = pesertaAbsen().map(function (p) { return p.nama; });
+            d.peserta = pesertaAbsen().concat(d.peserta.filter(function (p) { return nmBaru.indexOf(p.nama) < 0 && d.absen[p.nama]; }));
+            $b.find('#abSyncBox').remove();
+            renderNamaDl(); renderSemua();
+          });
+        setTimeout(function () { $b.find('#abNama').trigger('focus'); }, 400);
+      },
+      onSubmit: async function () {
+        var h = hariAktif(), semua = absenData();
+        if (!d.mulai || !d.selesai || d.selesai < d.mulai) throw new Error('Periode tidak valid.');
+        if (!h.length) throw new Error('Minimal harus ada satu hari kerja.');
+        var bentrok = semua.rekap.filter(function (r) { return r.id !== d.id && r.mulai <= d.selesai && r.selesai >= d.mulai; })[0];
+        if (bentrok) throw new Error('Periode bertabrakan dengan rekap ' + labelPeriode(bentrok) + '. Edit rekap itu saja.');
+        var bersih = {};
+        d.peserta.forEach(function (p) {
+          var a = d.absen[p.nama], o = {};
+          if (!a) return;
+          h.forEach(function (t) { if (a[t]) o[t] = a[t]; });
+          if (Object.keys(o).length) bersih[p.nama] = o;
+        });
+        var kini = lama ? rekapById(lama.id) : null, cap = { oleh: session.nama, waktu: new Date().toISOString() };
+        var r = {
+          id: d.id, mulai: d.mulai, selesai: d.selesai, hari: h, peserta: d.peserta, absen: bersih,
+          catatan: $('#abCatatan').val().trim(), lampiran: (kini && kini.lampiran) || [],
+          dibuat: (kini && kini.dibuat) || cap, diperbarui: cap
+        };
+        var draft = clone(semua), ix = -1;
+        draft.rekap.forEach(function (x, i) { if (x.id === r.id) ix = i; });
+        if (ix >= 0) draft.rekap[ix] = r; else draft.rekap.push(r);
+        draft.rekap.sort(function (a, b) { return a.mulai < b.mulai ? 1 : -1; });
+        await saveEnc('absen', draft, (lama ? 'Edit' : 'Buat') + ' rekap absen ' + labelPeriode(r), 'Rekap absen');
+        modal.hide(); refresh();
+        if (!r.lampiran.length) toast('Tahap 1 selesai. Lanjutkan tahap 2: upload scan daftar hadir.');
+      }
+    });
+  }
+
+  /* ---------- Tahap 2: lampiran scan (terenkripsi) ---------- */
+
+  async function encryptBytes(bytes) {
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    var ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, await dataKeyObj(), bytes));
+    var out = new Uint8Array(12 + ct.length);
+    out.set(iv); out.set(ct, 12);
+    return out;
+  }
+
+  async function decryptBytes(buf) {
+    var b = new Uint8Array(buf);
+    return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(0, 12) }, await dataKeyObj(), b.subarray(12)));
+  }
+
+  async function ghRaw(path) {
+    var res = await fetch(apiUrl(path) + '?ref=' + CONFIG.branch, {
+      cache: 'no-store',
+      headers: { 'Authorization': 'Bearer ' + session.token, 'Accept': 'application/vnd.github.raw', 'X-GitHub-Api-Version': '2022-11-28' }
+    });
+    if (!res.ok) throw new Error(res.status === 404 ? 'File lampiran tidak ditemukan (mungkin baru diunggah, coba lagi sebentar).' : 'Gagal mengambil lampiran (' + res.status + ').');
+    return res.arrayBuffer();
+  }
+
+  function jenisLampiran(f) {
+    if (/^image\//.test(f.type)) return 'gambar';
+    if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) return 'pdf';
+    return '';
+  }
+
+  // Gambar besar dikecilkan (maks 2400 px) agar tetap terbaca tapi ringan; PDF apa adanya.
+  async function siapkanLampiran(f) {
+    if (jenisLampiran(f) === 'gambar' && f.size > 1.5 * 1048576 && f.type !== 'image/gif') {
+      var url = await resizeImage(f, 2400);
+      return { bytes: b64ToBytes(url.split(',')[1]), tipe: 'image/jpeg', nama: f.name.replace(/\.[^.]+$/, '') + '.jpg' };
+    }
+    return { bytes: new Uint8Array(await f.arrayBuffer()), tipe: f.type || 'application/pdf', nama: f.name };
+  }
+
+  function bukaUpload(id) {
+    var r = rekapById(id);
+    if (!r) return;
+    var lamp = r.lampiran || [];
+    openModal({
+      title: 'Tahap 2 — Upload Scan · ' + labelPeriode(r),
+      html: '<p class="text-muted mb-3">Unggah scan / foto daftar hadir yang sudah ditandatangani. Bisa <b>gambar (JPG/PNG)</b> atau <b>PDF</b>, boleh beberapa file sekaligus (maks 15 MB per file). ' +
+        'File <b>dienkripsi</b> sebelum diunggah, hanya bisa dibuka lewat admin panel.</p>' +
+        (lamp.length ? '<div class="small mb-2"><b>Sudah terlampir:</b> ' + lamp.map(function (m) { return esc(m.nama); }).join(', ') + '</div>' : '') +
+        '<label class="ab-drop" for="abFile"><i class="fa-solid fa-cloud-arrow-up"></i><b>Pilih file</b><span>atau seret file ke sini</span>' +
+        '<input type="file" id="abFile" multiple accept="image/*,application/pdf,.pdf"></label>' +
+        '<ul class="ab-files" id="abFiles"></ul>',
+      submitLabel: 'Unggah',
+      submitIcon: 'fa-cloud-arrow-up',
+      onMount: function ($b) {
+        $b.on('change', '#abFile', function () {
+          $b.find('#abFiles').html(Array.prototype.map.call(this.files, function (f) {
+            var j = jenisLampiran(f), salah = !j ? 'Bukan gambar/PDF' : f.size > MAX_LAMPIRAN && j === 'pdf' ? 'Terlalu besar' : '';
+            return '<li class="' + (salah ? 'bad' : '') + '"><i class="fa-regular ' + (j === 'pdf' ? 'fa-file-pdf' : 'fa-file-image') + '"></i><span>' + esc(f.name) + '</span><small>' + ukuranFile(f.size) + (salah ? ' · ' + salah : '') + '</small></li>';
+          }).join(''));
+        });
+        var $d = $b.find('.ab-drop');
+        $d.on('dragover', function (e) { e.preventDefault(); $d.addClass('over'); })
+          .on('dragleave drop', function () { $d.removeClass('over'); })
+          .on('drop', function (e) {
+            e.preventDefault();
+            var inp = $b.find('#abFile')[0];
+            inp.files = e.originalEvent.dataTransfer.files;
+            $(inp).trigger('change');
+          });
+      },
+      onSubmit: async function () {
+        var files = Array.prototype.slice.call($('#abFile')[0].files || []);
+        if (!files.length) throw new Error('Pilih file scan dulu.');
+        files.forEach(function (f) {
+          if (!jenisLampiran(f)) throw new Error(f.name + ': hanya gambar atau PDF.');
+          if (jenisLampiran(f) === 'pdf' && f.size > MAX_LAMPIRAN) throw new Error(f.name + ': lebih dari 15 MB.');
+        });
+        var baru = [], gagal = null;
+        try {
+          for (var i = 0; i < files.length; i++) {
+            busy(true, 'Mengunggah ' + (i + 1) + ' dari ' + files.length + '…');
+            var s = await siapkanLampiran(files[i]);
+            if (s.bytes.length > MAX_LAMPIRAN) throw new Error(files[i].name + ': lebih dari 15 MB.');
+            var path = LAMPIRAN_DIR + r.id + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '.bin';
+            var res = await gh('PUT', path, {
+              message: 'Lampiran absen ' + labelPeriode(r) + ' — oleh ' + session.nama,
+              content: bytesToB64(await encryptBytes(s.bytes)),
+              branch: CONFIG.branch
+            });
+            baru.push({ nama: s.nama, tipe: s.tipe, ukuran: s.bytes.length, path: path, sha: res.content.sha, diunggah: new Date().toISOString(), oleh: session.nama });
+          }
+        } catch (e) { gagal = e; }
+        finally { busy(false); }
+        if (baru.length) {
+          var draft = clone(absenData()), rr = draft.rekap.filter(function (x) { return x.id === r.id; })[0];
+          rr.lampiran = (rr.lampiran || []).concat(baru);
+          await saveEnc('absen', draft, 'Lampiran absen ' + labelPeriode(r), 'Rekap absen');
+        }
+        if (gagal) { if (baru.length) refresh(); throw new Error((baru.length ? baru.length + ' file berhasil, sisanya gagal: ' : '') + gagal.message); }
+        modal.hide(); refresh();
+      }
+    });
+  }
+
+  async function bukaLampiran(m, unduh) {
+    if (!m) return;
+    var w = unduh ? null : window.open('', '_blank');
+    if (w) w.document.write('<p style="font-family:sans-serif;padding:20px">Membuka lampiran…</p>');
+    busy(true, 'Membuka lampiran…');
+    try {
+      var bytes = await decryptBytes(await ghRaw(m.path));
+      var url = URL.createObjectURL(new Blob([bytes], { type: m.tipe }));
+      if (w) w.location.href = url;
+      else {
+        var a = document.createElement('a');
+        a.href = url; a.download = m.nama;
+        document.body.appendChild(a); a.click(); a.remove();
+      }
+      setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
+    } catch (e) {
+      if (w) w.close();
+      throw e;
+    } finally { busy(false); }
+  }
+
+  async function hapusFileRepo(m, pesan) {
+    try { await gh('DELETE', m.path, { message: pesan + ' — oleh ' + session.nama, sha: m.sha, branch: CONFIG.branch }); }
+    catch (e) { if (e.status !== 404) throw e; }
+  }
+
+  async function hapusLampiran(id, li) {
+    var r = rekapById(id), m = r && r.lampiran[li];
+    if (!m || !confirmBox('Hapus lampiran "' + m.nama + '"?')) return;
+    busy(true, 'Menghapus lampiran…');
+    try { await hapusFileRepo(m, 'Hapus lampiran absen ' + labelPeriode(r)); } finally { busy(false); }
+    var draft = clone(absenData()), rr = draft.rekap.filter(function (x) { return x.id === id; })[0];
+    rr.lampiran = rr.lampiran.filter(function (x) { return x.path !== m.path; });
+    await saveEnc('absen', draft, 'Hapus lampiran absen ' + labelPeriode(r), 'Rekap absen');
+    refresh();
+  }
+
+  async function hapusRekap(id) {
+    var r = rekapById(id);
+    var lamp = r.lampiran || [];
+    if (!confirmBox('Hapus rekap absen ' + labelPeriode(r) + (lamp.length ? ' beserta ' + lamp.length + ' lampiran scan' : '') + '?')) return;
+    busy(true, 'Menghapus lampiran…');
+    try {
+      for (var i = 0; i < lamp.length; i++) await hapusFileRepo(lamp[i], 'Hapus lampiran absen ' + labelPeriode(r));
+    } finally { busy(false); }
+    var draft = clone(absenData());
+    draft.rekap = draft.rekap.filter(function (x) { return x.id !== id; });
+    await saveEnc('absen', draft, 'Hapus rekap absen ' + labelPeriode(r), 'Rekap absen');
+    refresh();
+  }
+
+  async function eksporAbsen(r) {
+    var X = await loadXLSX(), h = hitungRekap(r), nh = r.hari.length;
+    var nama = (store.profil && store.profil.data && store.profil.data.nama) || 'SPPG Kemantan Agung';
+    var head = ['No', 'Nama', 'Kelompok'].concat(r.hari.map(function (t) { return formatTanggal(t, true); }))
+      .concat(['Hadir', 'Sakit', 'Izin', 'Alpa', 'Cuti', '% Hadir']);
+    var rows = r.peserta.map(function (p, i) {
+      var a = (r.absen || {})[p.nama] || {}, c = h.per[p.nama];
+      return [i + 1, p.nama, p.kelompok].concat(r.hari.map(function (t) { return a[t] || 'H'; }))
+        .concat([c.hadir, c.S, c.I, c.A, c.C, nh ? Math.round(c.hadir / nh * 1000) / 10 : 100]);
+    });
+    var aoa = [
+      ['Rekap Absen Relawan — ' + nama],
+      ['Periode: ' + formatTanggal(r.mulai) + ' s.d. ' + formatTanggal(r.selesai)],
+      ['Keterangan: H = Hadir, S = Sakit, I = Izin, A = Alpa (tanpa keterangan), C = Cuti'],
+      [],
+      head
+    ].concat(rows).concat([
+      [],
+      ['', 'Hadir per hari', ''].concat(r.hari.map(function (t) { return h.perHari[t]; })).concat([h.hadir, h.tot.S, h.tot.I, h.tot.A, h.tot.C, Math.round(h.persen * 10) / 10])
+    ]);
+    if (r.catatan) aoa.push([], ['Catatan: ' + r.catatan]);
+    var ws = X.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = [{ wch: 5 }, { wch: 30 }, { wch: 18 }].concat(r.hari.map(function () { return { wch: 11 }; })).concat([{ wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 9 }]);
+    var wb = X.utils.book_new();
+    X.utils.book_append_sheet(wb, ws, 'Rekap Absen');
+    X.writeFile(wb, 'rekap-absen-' + r.mulai + '_' + r.selesai + '.xlsx');
+  }
+
+  /* =====================================================
      Daftar tab
      ===================================================== */
 
@@ -2311,6 +2897,7 @@
     { key: 'menu', label: 'Menu & Gizi', ikon: 'fa-solid fa-bowl-food', files: ['menu'], render: renderMenu },
     { key: 'staff', label: 'Staff', ikon: 'fa-solid fa-user-tie', files: ['staff'], render: renderStaff, superOnly: true },
     { key: 'relawan', label: 'Relawan', ikon: 'fa-solid fa-people-group', files: ['relawan'], render: renderRelawan, superOnly: true },
+    { key: 'absen', label: 'Rekap Absen', ikon: 'fa-solid fa-clipboard-user', files: ['absen', 'staff', 'relawan'], render: renderAbsen, superOnly: true },
     { key: 'penerima', label: 'Sekolah & 3B', ikon: 'fa-solid fa-school', files: ['penerima', 'pic'], render: renderPenerima, superOnly: true },
     { key: 'informasi', label: 'Informasi', ikon: 'fa-solid fa-circle-info', files: ['profil', 'menu'], render: renderInformasi, superOnly: true },
     { key: 'admin', label: 'Admin', ikon: 'fa-solid fa-user-shield', files: ['admins'], render: renderAdmin, superOnly: true }
