@@ -673,16 +673,6 @@
 
   var menuFilter = '';
 
-  // Chip menu berwarna per komponen
-  function chipsMenu(e) {
-    var s = strukturEntri(e), KM = komponenMenu();
-    return KM.filter(function (k) { return s.komponen[k.key]; }).map(function (k) {
-      return '<span class="chip chip-' + esc(k.key) + '" title="' + esc(k.label) + '"><i class="' + esc(k.ikon) + '"></i>' + esc(s.komponen[k.key].nama) + '</span>';
-    }).concat(s.pelengkap.map(function (p) {
-      return '<span class="chip chip-pelengkap" title="Pelengkap"><i class="fa-solid fa-plus"></i>' + esc(p) + '</span>';
-    })).join('');
-  }
-
   function hariKerjaKeDepan(n) {
     var out = [], d = new Date(); d.setHours(0, 0, 0, 0);
     while (out.length < n) {
@@ -692,22 +682,104 @@
     return out;
   }
 
+  // Item menu terurut per komponen (+ pelengkap)
+  function itemsMenu(e) {
+    var s = strukturEntri(e);
+    return komponenMenu().filter(function (k) { return s.komponen[k.key] && s.komponen[k.key].nama; }).map(function (k) {
+      return { key: k.key, label: k.label, ikon: k.ikon, nama: s.komponen[k.key].nama };
+    }).concat(s.pelengkap.map(function (p) {
+      return { key: 'pelengkap', label: 'Pelengkap', ikon: 'fa-solid fa-plus', nama: p };
+    }));
+  }
+
+  // Menu ditampilkan satu item per baris
+  function menuLines(e, ringkas) {
+    var it = itemsMenu(e);
+    if (!it.length) return '<div class="text-muted small">Menu belum diisi.</div>';
+    return '<ul class="mlines' + (ringkas ? ' mlines-sm' : '') + '">' + it.map(function (x) {
+      return '<li title="' + esc(x.label) + '"><i class="' + esc(x.ikon) + ' mi-' + esc(x.key) + '"></i><span>' + esc(x.nama) + '</span></li>';
+    }).join('') + '</ul>';
+  }
+
+  function nilaiGizi(e, porsi, key) {
+    var v = getPath(e, 'gizi.' + porsi + '.' + key);
+    return v == null || v === '' ? '–' : formatAngka(v, true);
+  }
+
+  // Tabel kecil semua komponen gizi: label | kecil | besar
+  function giziMini(e) {
+    return '<table class="gmini"><thead><tr><th></th><th>Kecil</th><th>Besar</th></tr></thead><tbody>' +
+      komponenGizi().map(function (k) {
+        return '<tr><td>' + esc(k.label) + ' <small>' + esc(k.satuan) + '</small></td>' +
+          '<td>' + nilaiGizi(e, 'porsi_kecil', k.key) + '</td><td>' + nilaiGizi(e, 'porsi_besar', k.key) + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+
+  // Pemeriksaan otomatis: hal yang perlu ditindaklanjuti admin
+  function periksaMenu(semua, today) {
+    var KG = komponenGizi(), KM = komponenMenu(), out = [];
+    var batasLalu = new Date(); batasLalu.setDate(batasLalu.getDate() - 14);
+    var isoLalu = toISO(batasLalu);
+    semua.forEach(function (x) {
+      var e = x.m, t = e.tanggal;
+      if (t < isoLalu) return;
+      var label = formatTanggal(t, true);
+      var kosongGizi = KG.filter(function (k) {
+        return getPath(e, 'gizi.porsi_kecil.' + k.key) == null || getPath(e, 'gizi.porsi_besar.' + k.key) == null;
+      });
+      if (kosongGizi.length) out.push({ i: x.i, t: t, lvl: 'warn', ikon: 'fa-solid fa-flask', teks: '<b>' + esc(label) + '</b> — nilai gizi belum lengkap (' + esc(kosongGizi.map(function (k) { return k.label; }).join(', ')) + ')' });
+      var s = strukturEntri(e);
+      var kosongSlot = KM.filter(function (k) { return !s.komponen[k.key] || !s.komponen[k.key].nama; });
+      if (t >= today && kosongSlot.length) out.push({ i: x.i, t: t, lvl: 'warn', ikon: 'fa-solid fa-puzzle-piece', teks: '<b>' + esc(label) + '</b> — komponen kosong: ' + esc(kosongSlot.map(function (k) { return k.label; }).join(', ')) });
+      var terbalik = KG.filter(function (k) {
+        var b = getPath(e, 'gizi.porsi_besar.' + k.key), kc = getPath(e, 'gizi.porsi_kecil.' + k.key);
+        return b != null && kc != null && +b < +kc;
+      });
+      if (terbalik.length) {
+        out.push({ i: x.i, t: t, lvl: 'danger', ikon: 'fa-solid fa-scale-unbalanced', teks: '<b>' + esc(label) + '</b> — porsi besar lebih kecil dari porsi kecil: ' + esc(terbalik.map(function (k) { return k.label; }).join(', ')) });
+      }
+      // Lauk hewani sama dalam 7 hari sebelumnya
+      var lauk = s.komponen.protein_hewani && norm(s.komponen.protein_hewani.nama);
+      if (t >= today && lauk) {
+        var ulang = semua.filter(function (y) {
+          var d = selisihHari(t, y.m.tanggal);
+          var k = strukturEntri(y.m).komponen.protein_hewani;
+          return d > 0 && d <= 7 && k && norm(k.nama) === lauk;
+        })[0];
+        if (ulang) out.push({ i: x.i, t: t, lvl: 'info', ikon: 'fa-solid fa-repeat', teks: '<b>' + esc(label) + '</b> — lauk <i>' + esc(s.komponen.protein_hewani.nama) + '</i> sama dengan ' + esc(formatTanggal(ulang.m.tanggal, true)) });
+      }
+    });
+    return out.sort(function (a, b) { return a.t < b.t ? -1 : 1; });
+  }
+
+  var MENU_VIEW_KEY = 'sppg_menu_view';
+  var MENU_VIEWS = [
+    { key: 'tabel', label: 'Tabel', ikon: 'fa-solid fa-table' },
+    { key: 'daftar', label: 'Daftar', ikon: 'fa-solid fa-list' },
+    { key: 'kartu', label: 'Kartu', ikon: 'fa-solid fa-grip' },
+    { key: 'kalender', label: 'Kalender', ikon: 'fa-regular fa-calendar-days' }
+  ];
+  var menuView = (function () {
+    try { var v = localStorage.getItem(MENU_VIEW_KEY); return MENU_VIEWS.some(function (x) { return x.key === v; }) ? v : 'tabel'; }
+    catch (e) { return 'tabel'; }
+  })();
+  var calBulan = null; // Date hari pertama bulan yang tampil di kalender
+
   function renderMenu($c) {
     var data = store.menu.data, today = todayISO();
+    var KG = komponenGizi();
     var semua = (data.daftar_menu || []).map(function (m, i) { return { m: m, i: i }; })
       .sort(function (a, b) { return a.m.tanggal < b.m.tanggal ? 1 : -1; });
     var perTanggal = {};
     semua.forEach(function (x) { perTanggal[x.m.tanggal] = x; });
     var hariIni = perTanggal[today];
 
-    // --- Kartu 1: menu hari ini
+    // --- Kartu 1: menu hari ini (satu item per baris)
     var kartuHariIni = '<div class="mcard ' + (hariIni ? '' : 'mcard-warn') + '">' +
       '<div class="mcard-head"><span><i class="fa-regular fa-calendar-check me-2"></i>Menu Hari Ini</span><small>' + esc(formatTanggal(today)) + '</small></div>' +
       (hariIni
-        ? '<div class="chips">' + chipsMenu(hariIni.m) + '</div>' +
-          '<div class="mcard-foot"><span>Kalori <b>' + formatAngka(getPath(hariIni.m, 'gizi.porsi_kecil.kalori'), true) + '</b> / <b>' +
-          formatAngka(getPath(hariIni.m, 'gizi.porsi_besar.kalori'), true) + '</b> kcal <small class="text-muted">(kecil / besar)</small></span>' +
-          '<button class="btn btn-sm btn-outline-primary" data-act="edit" data-i="' + hariIni.i + '"><i class="fa-solid fa-pen me-1"></i>Edit</button></div>'
+        ? menuLines(hariIni.m) +
+          '<div class="mcard-foot justify-content-end">' + actionBtns(hariIni.i, { dup: true }) + '</div>'
         : '<div class="mcard-empty"><i class="fa-solid fa-triangle-exclamation"></i><div><b>Belum ada menu untuk hari ini.</b><br><small>Website menampilkan menu terakhir sebagai gantinya.</small></div></div>' +
           '<button class="btn btn-accent w-100 mt-2" data-isi="' + today + '"><i class="fa-solid fa-plus me-1"></i>Isi menu hari ini</button>') +
       '</div>';
@@ -728,68 +800,171 @@
           '</li>';
       }).join('') + '</ul></div>';
 
-    // --- Kartu 3: ringkasan 30 hari terakhir
-    var batas30 = new Date(); batas30.setDate(batas30.getDate() - 30); var iso30 = toISO(batas30);
-    var bulanIni = semua.filter(function (x) { return x.m.tanggal >= iso30 && x.m.tanggal <= today; });
-    var rata = function (p) {
-      var v = bulanIni.map(function (x) { return +getPath(x.m, 'gizi.' + p + '.kalori') || 0; }).filter(Boolean);
-      return v.length ? v.reduce(function (a, b) { return a + b; }, 0) / v.length : 0;
-    };
-    var hitung = {};
-    bulanIni.forEach(function (x) {
-      var k = strukturEntri(x.m).komponen.protein_hewani;
-      var b = k && (k.bahan || k.nama);
-      if (b) hitung[b] = (hitung[b] || 0) + 1;
-    });
-    var protein = Object.keys(hitung).sort(function (a, b) { return hitung[b] - hitung[a]; }).slice(0, 3);
-    var kartuRingkas = '<div class="mcard">' +
-      '<div class="mcard-head"><span><i class="fa-solid fa-chart-simple me-2"></i>30 Hari Terakhir</span><small>' + semua.length + ' menu tersimpan</small></div>' +
-      '<div class="stat-row"><div><div class="stat-num">' + bulanIni.length + '</div><div class="stat-lbl">hari dilayani</div></div>' +
-      '<div><div class="stat-num">' + formatAngka(Math.round(rata('porsi_kecil'))) + '</div><div class="stat-lbl">rata² kcal kecil</div></div>' +
-      '<div><div class="stat-num">' + formatAngka(Math.round(rata('porsi_besar'))) + '</div><div class="stat-lbl">rata² kcal besar</div></div></div>' +
-      '<div class="small text-muted mt-2"><i class="fa-solid fa-drumstick-bite me-1"></i>Protein hewani tersering: ' +
-      (protein.length ? protein.map(function (p) { return '<b>' + esc(p) + '</b> (' + hitung[p] + '×)'; }).join(', ') : '–') + '</div></div>';
+    // --- Kartu 3: pemeriksaan (gizi belum lengkap, komponen kosong, lauk berulang, angka janggal)
+    var temuan = periksaMenu(semua, today);
+    var terakhir = semua.length ? semua[0].m.tanggal : '';
+    var MAX_TEMUAN = 4;
+    var kartuCek = '<div class="mcard">' +
+      '<div class="mcard-head"><span><i class="fa-solid fa-stethoscope me-2"></i>Perlu Perhatian</span>' +
+      '<small>' + (temuan.length ? '<b class="text-warning-emphasis">' + temuan.length + ' temuan</b>' : '<b class="text-success">Aman</b>') + '</small></div>' +
+      (temuan.length
+        ? '<ul class="cek-list">' + temuan.slice(0, MAX_TEMUAN).map(function (f) {
+            return '<li class="cek-' + f.lvl + '"><i class="' + f.ikon + '"></i><span>' + f.teks + '</span>' +
+              '<button class="btn btn-link btn-sm p-0" data-act="edit" data-i="' + f.i + '">Perbaiki</button></li>';
+          }).join('') + '</ul>' +
+          (temuan.length > MAX_TEMUAN ? '<div class="small text-muted mt-1">+' + (temuan.length - MAX_TEMUAN) + ' temuan lainnya</div>' : '')
+        : '<div class="cek-ok"><i class="fa-solid fa-circle-check"></i><div><b>Semua menu lengkap.</b><br><small>Nilai gizi terisi, komponen lengkap, lauk tidak berulang dalam 7 hari.</small></div></div>') +
+      '<div class="mcard-foot small"><span><i class="fa-solid fa-flag-checkered me-1"></i>Menu terisi sampai <b>' + (terakhir ? esc(formatTanggal(terakhir, true)) : '–') + '</b></span></div>' +
+      '</div>';
 
-    $c.html(panelHead('Menu & Nilai Gizi', 'Satu tanggal = satu menu. Menu hari ini tampil otomatis di website.',
+    $c.html(panelHead('Menu & Nilai Gizi', 'Disusun Oleh Ahli Gizi.',
       '<button class="btn btn-primary-bgn btn-lg" id="btnAddMenu"><i class="fa-solid fa-plus me-1"></i>Tambah Menu</button>') +
-      '<div class="row g-3 mb-4"><div class="col-xl-5">' + kartuHariIni + '</div><div class="col-md-6 col-xl-4">' + kartuJadwal + '</div><div class="col-md-6 col-xl-3">' + kartuRingkas + '</div></div>' +
+      '<div class="row g-3 mb-4"><div class="col-md-6 col-xl-4">' + kartuHariIni + '</div><div class="col-md-6 col-xl-4">' + kartuJadwal + '</div><div class="col-xl-4">' + kartuCek + '</div></div>' +
       '<div class="d-flex flex-wrap gap-2 align-items-center mb-3"><h3 class="h5 fw-800 mb-0 me-auto">Daftar Menu</h3>' +
-      '<div class="input-group" style="max-width:340px"><span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>' +
+      '<div class="btn-group view-switch" role="group" aria-label="Model tampilan">' + MENU_VIEWS.map(function (v) {
+        return '<button type="button" class="btn btn-sm btn-outline-primary" data-view="' + v.key + '" title="' + v.label + '" aria-label="Tampilan ' + v.label + '"><i class="' + v.ikon + '"></i><span class="d-none d-md-inline ms-1">' + v.label + '</span></button>';
+      }).join('') + '</div>' +
+      '<div class="input-group menu-search"><span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>' +
       '<input type="search" class="form-control" id="menuCari" placeholder="Cari menu, bahan, atau tanggal…" value="' + esc(menuFilter) + '"></div></div>' +
       '<div id="menuRows"></div>');
 
     function kelompok(t) { return t > today ? 'Terjadwal' : t === today ? 'Hari Ini' : 'Riwayat'; }
+    function cocok(x, q) {
+      return !q || norm([x.m.tanggal, formatTanggal(x.m.tanggal), (x.m.menu || []).join(' '), x.m.komposisi].join(' ')).indexOf(q) >= 0;
+    }
+    function kelasTgl(t) { return t === today ? 'is-today' : t > today ? 'is-next' : ''; }
+    function blokTanggal(t) {
+      var d = parseISO(t);
+      return '<div class="mrow-date"><span class="d-day">' + (d ? HARI[d.getDay()] : '') + '</span><span class="d-num">' + (d ? d.getDate() : '') + '</span>' +
+        '<span class="d-mon">' + (d ? d.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' }) : '') + '</span></div>';
+    }
+    function catatan(e) {
+      return e.catatan ? '<div class="small text-muted mt-1"><i class="fa-regular fa-note-sticky me-1"></i>' + esc(e.catatan) + '</div>' : '';
+    }
 
-    function rows() {
-      var q = norm(menuFilter);
-      var r = semua.filter(function (x) {
-        return !q || norm([x.m.tanggal, formatTanggal(x.m.tanggal), (x.m.menu || []).join(' '), x.m.komposisi].join(' ')).indexOf(q) >= 0;
-      });
-      if (!r.length) { $('#menuRows').html('<div class="text-center text-muted p-5 card-bgn">Tidak ada menu yang cocok.</div>'); return; }
+    // 1. Daftar
+    function viewDaftar(r) {
       var html = '', grupSebelum = '';
       r.forEach(function (x) {
-        var t = x.m.tanggal, d = parseISO(t), g = x.m.gizi || {}, grup = kelompok(t);
-        if (grup !== grupSebelum) {
-          html += '<div class="mrow-group">' + grup + '</div>';
-          grupSebelum = grup;
-        }
-        var mk = function (p, k) { var v = getPath(g, p + '.' + k); return v == null ? '–' : formatAngka(v, true); };
-        html += '<div class="mrow ' + (t === today ? 'is-today' : t > today ? 'is-next' : '') + '">' +
-          '<div class="mrow-date"><span class="d-day">' + (d ? HARI[d.getDay()] : '') + '</span><span class="d-num">' + (d ? d.getDate() : '') + '</span>' +
-          '<span class="d-mon">' + (d ? d.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' }) : '') + '</span></div>' +
-          '<div class="mrow-menu"><div class="chips">' + chipsMenu(x.m) + '</div>' +
-          (x.m.catatan ? '<div class="small text-muted mt-1"><i class="fa-regular fa-note-sticky me-1"></i>' + esc(x.m.catatan) + '</div>' : '') + '</div>' +
-          '<div class="mrow-gizi"><table><thead><tr><th></th><th>Kecil</th><th>Besar</th></tr></thead><tbody>' +
-          '<tr><td>Kalori</td><td><b>' + mk('porsi_kecil', 'kalori') + '</b></td><td><b>' + mk('porsi_besar', 'kalori') + '</b></td></tr>' +
-          '<tr><td>Protein</td><td>' + mk('porsi_kecil', 'protein') + '</td><td>' + mk('porsi_besar', 'protein') + '</td></tr>' +
-          '</tbody></table></div>' +
+        var t = x.m.tanggal, grup = kelompok(t);
+        if (grup !== grupSebelum) { html += '<div class="mrow-group">' + grup + '</div>'; grupSebelum = grup; }
+        html += '<div class="mrow ' + kelasTgl(t) + '">' + blokTanggal(t) +
+          '<div class="mrow-menu">' + menuLines(x.m, true) + catatan(x.m) + '</div>' +
+          '<div class="mrow-gizi">' + giziMini(x.m) + '</div>' +
           '<div class="mrow-act">' + actionBtns(x.i, { dup: true }) + '</div></div>';
       });
-      $('#menuRows').html(html);
+      return html;
+    }
+
+    // 2. Tabel (default)
+    function viewTabel(r) {
+      var kol = 3 + KG.length * 2, grupSebelum = '';
+      var html = '<div class="table-wrap"><table class="table table-admin mtable"><thead><tr>' +
+        '<th rowspan="2">Tanggal</th><th rowspan="2">Menu</th>' +
+        KG.map(function (k) { return '<th colspan="2" class="text-center">' + esc(k.label) + ' <small>(' + esc(k.satuan) + ')</small></th>'; }).join('') +
+        '<th rowspan="2"></th></tr><tr>' +
+        KG.map(function () { return '<th class="text-end sub">Kecil</th><th class="text-end sub">Besar</th>'; }).join('') +
+        '</tr></thead><tbody>';
+      r.forEach(function (x) {
+        var t = x.m.tanggal, grup = kelompok(t), d = parseISO(t);
+        if (grup !== grupSebelum) { html += '<tr class="mt-group"><td colspan="' + kol + '">' + grup + '</td></tr>'; grupSebelum = grup; }
+        html += '<tr class="' + kelasTgl(t) + '"><td class="mt-tgl"><b>' + (d ? HARI[d.getDay()] : '') + '</b><br>' +
+          esc(d ? d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : t) + '</td>' +
+          '<td class="mt-menu">' + menuLines(x.m, true) + catatan(x.m) + '</td>' +
+          KG.map(function (k, j) {
+            return '<td class="text-end mt-num' + (j % 2 ? '' : ' alt') + '">' + nilaiGizi(x.m, 'porsi_kecil', k.key) + '</td>' +
+              '<td class="text-end mt-num' + (j % 2 ? '' : ' alt') + '">' + nilaiGizi(x.m, 'porsi_besar', k.key) + '</td>';
+          }).join('') +
+          '<td class="actions">' + actionBtns(x.i, { dup: true }) + '</td></tr>';
+      });
+      return html + '</tbody></table></div>';
+    }
+
+    // 3. Kartu (grid, 4 per baris di layar lebar)
+    function viewKartu(r) {
+      var html = '', grupSebelum = '', buka = false;
+      r.forEach(function (x) {
+        var t = x.m.tanggal, grup = kelompok(t), d = parseISO(t);
+        if (grup !== grupSebelum) {
+          if (buka) html += '</div>';
+          html += '<div class="mrow-group">' + grup + '</div><div class="row g-3 mb-2">';
+          grupSebelum = grup; buka = true;
+        }
+        html += '<div class="col-sm-6 col-lg-4 col-xl-3"><div class="mgrid ' + kelasTgl(t) + '">' +
+          '<div class="mgrid-head"><div><div class="mgrid-day">' + (d ? HARI[d.getDay()] : '') + '</div>' +
+          '<div class="mgrid-date">' + esc(d ? d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : t) + '</div></div>' +
+          (t === today ? '<span class="badge text-bg-success">Hari ini</span>' : '') + '</div>' +
+          '<div class="mgrid-body">' + menuLines(x.m, true) + catatan(x.m) + '</div>' +
+          '<div class="mgrid-gizi">' + giziMini(x.m) + '</div>' +
+          '<div class="mgrid-act">' + actionBtns(x.i, { dup: true }) + '</div></div></div>';
+      });
+      if (buka) html += '</div>';
+      return html;
+    }
+
+    // 4. Kalender bulanan
+    function viewKalender(q) {
+      if (!calBulan) { calBulan = parseISO(today); calBulan.setDate(1); }
+      var y = calBulan.getFullYear(), m = calBulan.getMonth();
+      var awal = new Date(y, m, 1), geser = (awal.getDay() + 6) % 7; // Senin = kolom pertama
+      var jmlHari = new Date(y, m + 1, 0).getDate();
+      var terisi = 0;
+      var sel = '';
+      for (var i = 0; i < geser; i++) sel += '<div class="cal-cell cal-out"></div>';
+      for (var tgl = 1; tgl <= jmlHari; tgl++) {
+        var d = new Date(y, m, tgl), t = toISO(d), x = perTanggal[t], libur = d.getDay() === 0 || d.getDay() === 6;
+        if (x) terisi++;
+        var isi = '';
+        if (x) {
+          isi = '<div role="button" tabindex="0" class="cal-menu' + (cocok(x, q) ? '' : ' redup') + '" data-act="edit" data-i="' + x.i + '" title="Edit menu ' + esc(formatTanggal(t)) + '">' +
+            menuLines(x.m, true) +
+            '<span class="cal-kcal"><i class="fa-solid fa-fire-flame-curved"></i>' + nilaiGizi(x.m, 'porsi_kecil', 'kalori') + ' / ' + nilaiGizi(x.m, 'porsi_besar', 'kalori') + '</span></div>';
+        } else if (!libur && t >= today) {
+          isi = '<button type="button" class="cal-add" data-isi="' + t + '"><i class="fa-solid fa-plus"></i> Isi menu</button>';
+        }
+        sel += '<div class="cal-cell' + (libur ? ' cal-libur' : '') + (t === today ? ' cal-today' : '') + (x ? ' cal-ada' : '') + '">' +
+          '<div class="cal-num">' + tgl + '</div>' + isi + '</div>';
+      }
+      var namaBulan = awal.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+      return '<div class="cal-wrap"><div class="cal-bar">' +
+        '<button class="btn btn-light btn-icon" data-cal="-1" aria-label="Bulan sebelumnya"><i class="fa-solid fa-chevron-left"></i></button>' +
+        '<div class="cal-title">' + esc(namaBulan) + '<small>' + terisi + ' menu</small></div>' +
+        '<button class="btn btn-light btn-icon" data-cal="1" aria-label="Bulan berikutnya"><i class="fa-solid fa-chevron-right"></i></button>' +
+        '<button class="btn btn-sm btn-outline-primary ms-2" data-cal="0">Bulan ini</button></div>' +
+        '<div class="cal-scroll"><div class="cal-grid">' +
+        ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(function (h, i) { return '<div class="cal-hd' + (i > 4 ? ' cal-libur' : '') + '">' + h + '</div>'; }).join('') +
+        sel + '</div></div>' +
+        '<div class="small text-muted mt-2"><i class="fa-solid fa-fire-flame-curved me-1"></i>Angka = kalori porsi kecil / besar (kcal). Klik menu untuk mengedit.</div></div>';
+    }
+
+    function rows() {
+      $c.find('[data-view]').each(function () {
+        var on = $(this).data('view') === menuView;
+        $(this).toggleClass('active', on).attr('aria-pressed', on);
+      });
+      var q = norm(menuFilter);
+      if (menuView === 'kalender') { $('#menuRows').html(viewKalender(q)); return; }
+      var r = semua.filter(function (x) { return cocok(x, q); });
+      if (!r.length) { $('#menuRows').html('<div class="text-center text-muted p-5 card-bgn">Tidak ada menu yang cocok.</div>'); return; }
+      $('#menuRows').html(menuView === 'daftar' ? viewDaftar(r) : menuView === 'kartu' ? viewKartu(r) : viewTabel(r));
     }
     rows();
 
     $c.find('#menuCari').on('input', function () { menuFilter = $(this).val(); rows(); });
+    $c.on('click', '[data-view]', function () {
+      menuView = $(this).data('view');
+      try { localStorage.setItem(MENU_VIEW_KEY, menuView); } catch (e) { /* abaikan */ }
+      rows();
+    });
+    $c.on('click', '[data-cal]', function () {
+      var arah = +$(this).data('cal');
+      if (!arah) { calBulan = parseISO(today); calBulan.setDate(1); }
+      else calBulan = new Date(calBulan.getFullYear(), calBulan.getMonth() + arah, 1);
+      rows();
+    });
+    $c.on('keydown', '.cal-menu', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $(this).trigger('click'); }
+    });
     $c.find('#btnAddMenu').on('click', function () { menuForm(null); });
     $c.on('click', '[data-isi]', function () { menuForm(null, { tanggal: $(this).data('isi') }); });
     $c.on('click', '[data-act]', run(async function () {
@@ -1168,7 +1343,7 @@
 
   function renderStaff($c) {
     var data = store.staff.data;
-    $c.html(panelHead('Staff', 'Urutan di sini = urutan tampil di website.',
+    $c.html(panelHead('Staff', 'Pegawai Kantor SPPG Kemantan Agung',
       '<button class="btn btn-primary-bgn" id="btnAdd"><i class="fa-solid fa-plus me-1"></i>Tambah Staff</button>') +
       '<div class="table-wrap"><table class="table table-admin table-hover"><thead><tr><th></th><th>Nama</th><th>Jabatan</th><th>Moto</th><th class="text-end">Aksi</th></tr></thead><tbody>' +
       data.map(function (s, i) {
@@ -1343,7 +1518,7 @@
       { key: 'total', label: 'Total', end: true }, { key: 'pic', label: 'PIC' }
     ];
 
-    $c.html(panelHead('Sekolah & 3B', 'Sekolah dan posyandu (3B: ibu hamil, ibu menyusui, balita) yang dijangkau.',
+    $c.html(panelHead('Sekolah & 3B', 'SPPG Kemantan Agung',
       '<div class="d-flex gap-2"><button class="btn btn-outline-primary" id="btnImpor"><i class="fa-solid fa-file-excel me-1"></i>Impor / Ekspor Excel</button>' +
       '<button class="btn btn-primary-bgn" id="btnAdd"><i class="fa-solid fa-plus me-1"></i>Tambah</button></div>') +
       '<div class="row g-2 mb-3">' + tiles.map(function (t) {
@@ -1895,7 +2070,8 @@
         { name: 'naungan', label: 'Naungan', type: 'text', col: 'col-md-6' },
         { name: 'nama_lengkap', label: 'Nama lengkap', type: 'text', required: true, help: 'Judul besar di bagian atas website.' },
         { name: 'label_lokasi', label: 'Label lokasi', type: 'text', help: 'Baris kecil di bawah tagline.' },
-        { name: 'tagline', label: 'Tagline', type: 'text' }
+        { name: 'tagline', label: 'Tagline', type: 'text' },
+        { name: 'url_situs', label: 'Alamat website', type: 'text', placeholder: 'https://sppgkemantanagung.github.io/', help: 'Tujuan QR code pada label yang diunduh dari halaman Menu Hari Ini.' }
       ]
     },
     {
@@ -1962,7 +2138,7 @@
   function fieldsOf(s) { return typeof s.fields === 'function' ? s.fields() : s.fields; }
 
   function renderInformasi($c) {
-    $c.html(panelHead('Informasi', 'Pilih bagian yang ingin diubah. Setiap bagian disimpan terpisah.') +
+    $c.html(panelHead('Informasi', 'SPPG Kemantan Agung') +
       '<div class="info-layout"><div class="list-group info-nav">' + INFO_SECTIONS.map(function (s) {
         return '<button type="button" class="list-group-item list-group-item-action" data-sec="' + s.key + '"><i class="' + s.ikon + ' me-2"></i>' + esc(s.label) + '</button>';
       }).join('') + '</div><div class="info-body" id="infoBody"></div></div>');
@@ -2024,7 +2200,7 @@
 
   function renderAdmin($c) {
     var auth = store.admins.data;
-    $c.html(panelHead('Admin', 'Admin hanya bisa mengelola menu. Superadmin bisa mengelola semuanya.') +
+    $c.html(panelHead('Admin', 'Admin Panel Management.') +
       '<div class="table-wrap mb-4"><table class="table table-admin"><thead><tr><th>Nama</th><th>Level</th><th class="text-end">Aksi</th></tr></thead><tbody>' +
       auth.admins.map(function (a, i) {
         var me = a.id === session.id;

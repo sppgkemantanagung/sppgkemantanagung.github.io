@@ -71,6 +71,7 @@
   /* ---------------- Profil ---------------- */
 
   function renderProfil(p) {
+    profilData = p || {};
     // Isi semua elemen [data-bind="key"] dengan nilai teks dari profil.json
     $('[data-bind]').each(function () {
       var key = $(this).data('bind');
@@ -350,10 +351,226 @@
     }, 60000);
   }
 
+  /* ---------------- Label QR (unduh PNG hitam-putih) ---------------- */
+
+  var QR_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+  var profilData = {};
+
+  function muatScript(url, cek) {
+    if (cek()) return Promise.resolve();
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = url; s.async = true;
+      s.onload = function () { resolve(); };
+      s.onerror = function () { reject(new Error('Gagal memuat ' + url)); };
+      document.head.appendChild(s);
+    });
+  }
+
+  // Ambil karakter ikon Font Awesome dari CSS (tidak perlu menghafal kode unicode)
+  function glyph(nama) {
+    var i = document.createElement('i');
+    i.className = 'fa-solid ' + nama;
+    i.style.position = 'absolute'; i.style.visibility = 'hidden';
+    document.body.appendChild(i);
+    var c = getComputedStyle(i, '::before').content || '';
+    i.remove();
+    return c.replace(/^["']|["']$/g, '');
+  }
+
+  function urlSitus() {
+    return profilData.url_situs || (location.origin + location.pathname.replace(/[^/]*$/, ''));
+  }
+
+  function rrect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  // Perkecil ukuran font sampai teks muat di lebar maksimum
+  function pasFont(ctx, teks, maxW, size, gaya) {
+    do { ctx.font = gaya + ' ' + size + 'px "Plus Jakarta Sans", sans-serif'; size -= 2; }
+    while (ctx.measureText(teks).width > maxW && size > 10);
+    return size + 2;
+  }
+
+  // QR dengan modul bulat, finder membulat, dan ikon mangkuk di tengah (koreksi error level H)
+  function gambarQR(ctx, qr, x, y, size) {
+    // Ukuran modul dibulatkan ke piksel utuh agar tepi tajam (lebih mudah dipindai)
+    var n = qr.getModuleCount(), c = Math.floor(size / n);
+    x += Math.floor((size - c * n) / 2); y += Math.floor((size - c * n) / 2);
+    var logo = Math.round(n * 0.26); if ((n - logo) % 2) logo++;
+    var l0 = (n - logo) / 2, l1 = l0 + logo;
+    function finder(r, k) { return (r < 7 && k < 7) || (r < 7 && k >= n - 7) || (r >= n - 7 && k < 7); }
+
+    ctx.fillStyle = '#000';
+    for (var r = 0; r < n; r++) {
+      for (var k = 0; k < n; k++) {
+        if (!qr.isDark(r, k) || finder(r, k)) continue;
+        if (r >= l0 && r < l1 && k >= l0 && k < l1) continue;
+        ctx.beginPath();
+        ctx.arc(x + (k + 0.5) * c, y + (r + 0.5) * c, c * 0.47, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    [[0, 0], [0, n - 7], [n - 7, 0]].forEach(function (p) {
+      var fx = x + p[1] * c, fy = y + p[0] * c;
+      ctx.lineWidth = c; ctx.strokeStyle = '#000';
+      rrect(ctx, fx + c / 2, fy + c / 2, 6 * c, 6 * c, 2 * c); ctx.stroke();
+      rrect(ctx, fx + 2 * c, fy + 2 * c, 3 * c, 3 * c, c); ctx.fill();
+    });
+    var lx = x + l0 * c, ls = logo * c, m = c * 0.7;
+    rrect(ctx, lx + m, y + l0 * c + m, ls - 2 * m, ls - 2 * m, ls * 0.24); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 ' + Math.round(ls * 0.42) + 'px "Font Awesome 6 Free"';
+    ctx.fillText(glyph('fa-bowl-food'), lx + ls / 2, y + l0 * c + ls / 2 + ls * 0.02);
+  }
+
+  function gambarLabel(qr) {
+    var W = 1260, H = 840;
+    var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var ctx = cv.getContext('2d');
+    var FA = '"Font Awesome 6 Free"';
+    var spasi = function (v) { if ('letterSpacing' in ctx) ctx.letterSpacing = v; };
+
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#000'; ctx.fillStyle = '#000';
+    ctx.lineWidth = 6; rrect(ctx, 16, 16, W - 32, H - 32, 30); ctx.stroke();
+
+    // --- Kiri: QR + bingkai bidik kamera
+    var qs = 500, qx = 100, qy = (H - qs) / 2;
+    gambarQR(ctx, qr, qx, qy, qs);
+    ctx.fillStyle = '#000';
+    var pad = 36, bl = 74, x1 = qx - pad, y1 = qy - pad, x2 = qx + qs + pad, y2 = qy + qs + pad;
+    ctx.lineWidth = 11; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    [[x1, y1, 1, 1], [x2, y1, -1, 1], [x1, y2, 1, -1], [x2, y2, -1, -1]].forEach(function (s) {
+      ctx.beginPath();
+      ctx.moveTo(s[0], s[1] + s[3] * bl);
+      ctx.arcTo(s[0], s[1], s[0] + s[2] * bl, s[1], 24);
+      ctx.lineTo(s[0] + s[2] * bl, s[1]);
+      ctx.stroke();
+    });
+    // Garis "sinar" kecil di dua sudut
+    ctx.lineWidth = 6;
+    [[x1, y1, -1, -1], [x2, y2, 1, 1]].forEach(function (s) {
+      [-28, 0, 28].forEach(function (deg) {
+        var a = Math.atan2(s[3], s[2]) + deg * Math.PI / 180;
+        ctx.beginPath();
+        ctx.moveTo(s[0] + Math.cos(a) * 26, s[1] + Math.sin(a) * 26);
+        ctx.lineTo(s[0] + Math.cos(a) * (deg ? 44 : 52), s[1] + Math.sin(a) * (deg ? 44 : 52));
+        ctx.stroke();
+      });
+    });
+
+    // --- Kanan: ajakan & langkah
+    var rx = 730, rw = 470, cx = rx + rw / 2;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+
+    // Pita "PINDAI KODE INI"
+    spasi('4px');
+    ctx.font = '800 24px "Plus Jakarta Sans", sans-serif';
+    var pita = 'PINDAI KODE INI', pw = ctx.measureText(pita).width + 100;
+    rrect(ctx, cx - pw / 2, 104, pw, 54, 27); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText(pita, cx + 18, 132);
+    ctx.font = '900 22px ' + FA; spasi('0px');
+    ctx.fillText(glyph('fa-camera'), cx - pw / 2 + 34, 131);
+    ctx.fillStyle = '#000';
+
+    // Judul
+    pasFont(ctx, 'MENU & GIZI', rw, 92, '800');
+    ctx.fillText('MENU & GIZI', cx, 228);
+    rrect(ctx, rx + 40, 278, rw - 80, 82, 18); ctx.fill();
+    ctx.fillStyle = '#fff'; spasi('6px');
+    pasFont(ctx, 'HARI INI', rw - 140, 58, '800');
+    ctx.fillText('HARI INI', cx + 3, 321);
+    spasi('0px'); ctx.fillStyle = '#000';
+
+    // Garis putus-putus dengan titik tengah
+    ctx.lineWidth = 3; ctx.setLineDash([12, 9]);
+    ctx.beginPath(); ctx.moveTo(rx, 405); ctx.lineTo(rx + rw, 405); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(cx, 405, 9, 0, Math.PI * 2); ctx.fill();
+
+    // Tiga langkah
+    var langkah = [[glyph('fa-mobile-screen-button'), 'Buka kamera'], [glyph('fa-qrcode'), 'Pindai kode'], [glyph('fa-leaf'), 'Cek gizinya']];
+    var lx = [rx + 75, cx, rx + rw - 75], ly = 482;
+    ctx.lineWidth = 4;
+    lx.forEach(function (x, i) {
+      if (i) { // panah penghubung
+        var a = lx[i - 1] + 58, b = x - 58;
+        ctx.setLineDash([8, 7]);
+        ctx.beginPath(); ctx.moveTo(a, ly); ctx.lineTo(b - 6, ly); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(b, ly); ctx.lineTo(b - 14, ly - 9); ctx.lineTo(b - 14, ly + 9); ctx.closePath(); ctx.fill();
+      }
+      ctx.beginPath(); ctx.arc(x, ly, 46, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.stroke();
+      ctx.font = '900 38px ' + FA;
+      ctx.fillText(langkah[i][0], x, ly + 1);
+      ctx.font = '700 21px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(langkah[i][1], x, ly + 76);
+      ctx.lineWidth = 4;
+    });
+
+    // Alamat situs
+    var domain = urlSitus().replace(/^https?:\/\//, '').replace(/\/$/, '');
+    rrect(ctx, rx, 610, rw, 70, 35); ctx.lineWidth = 4; ctx.stroke();
+    ctx.font = '900 26px ' + FA;
+    ctx.fillText(glyph('fa-globe'), rx + 42, 645);
+    pasFont(ctx, domain, rw - 110, 26, '700');
+    ctx.textAlign = 'left';
+    ctx.fillText(domain, rx + 72, 646);
+
+    // Identitas
+    ctx.textAlign = 'center';
+    var nama = profilData.nama_singkat || '';
+    var lokasi = profilData.label_lokasi || '';
+    if (nama) { pasFont(ctx, nama.toUpperCase(), rw, 24, '800'); ctx.fillText(nama.toUpperCase(), cx, 724); }
+    if (lokasi) { pasFont(ctx, lokasi, rw, 18, '600'); ctx.fillText(lokasi, cx, 756); }
+
+    return cv;
+  }
+
+  function unduhLabel() {
+    var $btn = $('#btnLabel'), asli = $btn.html();
+    $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-2"></span>Membuat label…');
+    var font = document.fonts ? Promise.all([
+      document.fonts.load('800 40px "Plus Jakarta Sans"'),
+      document.fonts.load('700 20px "Plus Jakarta Sans"'),
+      document.fonts.load('600 18px "Plus Jakarta Sans"'),
+      document.fonts.load('900 40px "Font Awesome 6 Free"')
+    ]) : Promise.resolve();
+
+    Promise.all([muatScript(QR_LIB, function () { return !!window.qrcode; }), font]).then(function () {
+      var qr = window.qrcode(0, 'H');
+      qr.addData(urlSitus());
+      qr.make();
+      var cv = gambarLabel(qr);
+      cv.toBlob(function (blob) {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'label-qr-' + String(profilData.nama_singkat || 'sppg').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.png';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+      }, 'image/png');
+    }).catch(function (e) {
+      alert('Label gagal dibuat: ' + e.message);
+    }).then(function () {
+      $btn.prop('disabled', false).html(asli);
+    });
+  }
+
   /* ---------------- UI umum ---------------- */
 
   function initUI() {
     $('#tahun').text(new Date().getFullYear());
+    $('#btnLabel').on('click', unduhLabel);
 
     // Fallback foto rusak -> inisial nama
     document.addEventListener('error', function (e) {

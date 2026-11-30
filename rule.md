@@ -14,6 +14,7 @@ Aturan ini wajib diikuti setiap kali menambah atau mengubah website, supaya kode
   | Font Awesome | 6.5.2 | Ikon |
   | Google Fonts – Plus Jakarta Sans | – | Font utama |
 | SheetJS (xlsx) | 0.20.3 | Impor/ekspor Excel di admin panel (dimuat hanya saat dibutuhkan) |
+| qrcode-generator | 1.4.4 | QR code pada tombol *Download Label QR* (dimuat hanya saat tombol diklik) |
 - Library baru boleh ditambah asal berbasis CDN dan tidak butuh build. Catat di tabel di atas.
 
 ## 2. Struktur folder
@@ -62,6 +63,7 @@ Aturan ini wajib diikuti setiap kali menambah atau mengubah website, supaya kode
 | `nama_lengkap` | string | Judul besar di hero |
 | `label_lokasi` | string | Baris lokasi di hero |
 | `naungan` | string | "Badan Gizi Nasional (BGN)" |
+| `url_situs` | string | Alamat website, tujuan QR code di label yang diunduh. Kosong = alamat halaman saat ini |
 | `logo` | string | Path logo di navbar (opsional, kosong = ikon default) |
 | `logo_mitra` | object[] | `{ "nama", "file" }` — deretan logo di hero (BGN, MBG, SPPG). Isi `file` dengan path logo; kosongkan (`""`) jika belum ada agar tidak tampil |
 | `tagline`, `deskripsi`, `visi` | string | Teks profil |
@@ -155,6 +157,7 @@ Aturan menu:
 - Key di `gizi.porsi_*` harus sama dengan `key` di `komponen_gizi`.
 - Logika tampil otomatis: menu bertanggal hari ini (WIB) → jika tidak ada, menu terakhir sebelum hari ini → jika tidak ada, menu terdekat berikutnya. Pengunjung bisa memilih tanggal lain lewat dropdown.
 - Status "Aman dikonsumsi / Batas waktu terlewati" hanya muncul untuk menu hari ini.
+- **Label QR**: tombol *Download Label QR* di bawah banner aturan membuat PNG hitam-putih 1260×840 px (QR ke `url_situs`, koreksi error H, ikon di tengah). Digambar dengan canvas di `main.js` (`gambarLabel`).
 - Menu lama boleh dihapus berkala agar file tetap ringan (misalnya simpan 30 hari terakhir).
 
 ## 3.5 Admin panel (`admin.html`)
@@ -163,7 +166,7 @@ Aturan menu:
 
 | Level | Akses |
 |---|---|
-| `admin` | Menu & nilai gizi (dengan asisten: tempel tabel ahli gizi, isi otomatis dari riwayat, pemeriksaan) |
+| `admin` | Menu & nilai gizi (dengan asisten: tempel tabel ahli gizi, isi otomatis dari riwayat, pemeriksaan). Daftar menu punya 4 tampilan: Tabel (default), Daftar, Kartu, Kalender — pilihan disimpan di browser. Kartu *Perlu Perhatian* menandai gizi belum lengkap, komponen kosong, lauk berulang ≤7 hari, dan porsi besar < porsi kecil |
 | `superadmin` | Semua: menu, staff, relawan, sekolah & 3B, informasi, admin |
 
 **Impor / ekspor Excel** (tab Relawan dan Sekolah & 3B): unduh template (berisi data saat ini untuk update, atau kosong untuk data baru), isi di Excel, unggah `.xlsx/.xls/.csv`. Pratinjau (baru / diubah / dihapus / error) tampil sebelum disimpan. Pencocokan: penerima lewat `ID` (atau nama), relawan lewat `Tim + Nama`. Mode *Sinkron penuh* menghapus data yang tidak ada di file. Kolom yang tidak ada di file tidak diubah.
