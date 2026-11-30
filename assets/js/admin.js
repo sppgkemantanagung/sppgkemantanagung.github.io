@@ -752,16 +752,16 @@
     return out.sort(function (a, b) { return a.t < b.t ? -1 : 1; });
   }
 
-  var MENU_VIEW_KEY = 'sppg_menu_view';
+  var MENU_VIEW_KEY = 'sppg_menu_view_v2'; // v2: default berubah ke Kartu
   var MENU_VIEWS = [
+    { key: 'kartu', label: 'Kartu', ikon: 'fa-solid fa-grip' },
     { key: 'tabel', label: 'Tabel', ikon: 'fa-solid fa-table' },
     { key: 'daftar', label: 'Daftar', ikon: 'fa-solid fa-list' },
-    { key: 'kartu', label: 'Kartu', ikon: 'fa-solid fa-grip' },
     { key: 'kalender', label: 'Kalender', ikon: 'fa-regular fa-calendar-days' }
   ];
   var menuView = (function () {
-    try { var v = localStorage.getItem(MENU_VIEW_KEY); return MENU_VIEWS.some(function (x) { return x.key === v; }) ? v : 'tabel'; }
-    catch (e) { return 'tabel'; }
+    try { var v = localStorage.getItem(MENU_VIEW_KEY); return MENU_VIEWS.some(function (x) { return x.key === v; }) ? v : 'kartu'; }
+    catch (e) { return 'kartu'; }
   })();
   var calBulan = null; // Date hari pertama bulan yang tampil di kalender
 

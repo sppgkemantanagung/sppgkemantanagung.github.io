@@ -157,7 +157,7 @@ Aturan menu:
 - Key di `gizi.porsi_*` harus sama dengan `key` di `komponen_gizi`.
 - Logika tampil otomatis: menu bertanggal hari ini (WIB) → jika tidak ada, menu terakhir sebelum hari ini → jika tidak ada, menu terdekat berikutnya. Pengunjung bisa memilih tanggal lain lewat dropdown.
 - Status "Aman dikonsumsi / Batas waktu terlewati" hanya muncul untuk menu hari ini.
-- **Label QR**: tombol *Download Label QR* di bawah banner aturan membuat PNG hitam-putih 1260×840 px (QR ke `url_situs`, koreksi error H, ikon di tengah). Digambar dengan canvas di `main.js` (`gambarLabel`).
+- **Label QR**: tombol *Download Label QR* di bawah banner aturan membuat PNG hitam-putih 1260×840 px (QR ke `url_situs`, koreksi error H, modul kotak menyambung agar tahan cetak HVS & noda, ikon kecil di tengah). Digambar dengan canvas di `main.js` (`gambarLabel`).
 - Menu lama boleh dihapus berkala agar file tetap ringan (misalnya simpan 30 hari terakhir).
 
 ## 3.5 Admin panel (`admin.html`)
@@ -166,7 +166,7 @@ Aturan menu:
 
 | Level | Akses |
 |---|---|
-| `admin` | Menu & nilai gizi (dengan asisten: tempel tabel ahli gizi, isi otomatis dari riwayat, pemeriksaan). Daftar menu punya 4 tampilan: Tabel (default), Daftar, Kartu, Kalender — pilihan disimpan di browser. Kartu *Perlu Perhatian* menandai gizi belum lengkap, komponen kosong, lauk berulang ≤7 hari, dan porsi besar < porsi kecil |
+| `admin` | Menu & nilai gizi (dengan asisten: tempel tabel ahli gizi, isi otomatis dari riwayat, pemeriksaan). Daftar menu punya 4 tampilan: Kartu (default), Tabel, Daftar, Kalender — pilihan disimpan di browser. Kartu *Perlu Perhatian* menandai gizi belum lengkap, komponen kosong, lauk berulang ≤7 hari, dan porsi besar < porsi kecil |
 | `superadmin` | Semua: menu, staff, relawan, sekolah & 3B, informasi, admin |
 
 **Impor / ekspor Excel** (tab Relawan dan Sekolah & 3B): unduh template (berisi data saat ini untuk update, atau kosong untuk data baru), isi di Excel, unggah `.xlsx/.xls/.csv`. Pratinjau (baru / diubah / dihapus / error) tampil sebelum disimpan. Pencocokan: penerima lewat `ID` (atau nama), relawan lewat `Tim + Nama`. Mode *Sinkron penuh* menghapus data yang tidak ada di file. Kolom yang tidak ada di file tidak diubah.

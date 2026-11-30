@@ -404,24 +404,38 @@
     // Ukuran modul dibulatkan ke piksel utuh agar tepi tajam (lebih mudah dipindai)
     var n = qr.getModuleCount(), c = Math.floor(size / n);
     x += Math.floor((size - c * n) / 2); y += Math.floor((size - c * n) / 2);
-    var logo = Math.round(n * 0.26); if ((n - logo) % 2) logo++;
+    // Logo kecil (±5% luas) agar cadangan koreksi error tetap besar bila label rusak / basah
+    var logo = Math.round(n * 0.22); if ((n - logo) % 2) logo++;
     var l0 = (n - logo) / 2, l1 = l0 + logo;
     function finder(r, k) { return (r < 7 && k < 7) || (r < 7 && k >= n - 7) || (r >= n - 7 && k < 7); }
+    function gelap(r, k) {
+      if (r < 0 || k < 0 || r >= n || k >= n || finder(r, k)) return false;
+      if (r >= l0 && r < l1 && k >= l0 && k < l1) return false;
+      return qr.isDark(r, k);
+    }
 
+    // Modul kotak penuh yang saling menyambung; hanya sudut terluar yang dibulatkan.
+    // Tinta menutup seluruh modul (tidak ada celah seperti gaya titik), lebih tahan cetak & noda.
+    var rad = c * 0.38, bisaRound = typeof ctx.roundRect === 'function';
     ctx.fillStyle = '#000';
     for (var r = 0; r < n; r++) {
       for (var k = 0; k < n; k++) {
-        if (!qr.isDark(r, k) || finder(r, k)) continue;
-        if (r >= l0 && r < l1 && k >= l0 && k < l1) continue;
+        if (!gelap(r, k)) continue;
+        var px = x + k * c, py = y + r * c;
+        if (!bisaRound) { ctx.fillRect(px, py, c, c); continue; }
+        var atas = gelap(r - 1, k), bawah = gelap(r + 1, k), kiri = gelap(r, k - 1), kanan = gelap(r, k + 1);
         ctx.beginPath();
-        ctx.arc(x + (k + 0.5) * c, y + (r + 0.5) * c, c * 0.47, 0, Math.PI * 2);
+        ctx.roundRect(px, py, c, c, [
+          atas || kiri ? 0 : rad, atas || kanan ? 0 : rad,
+          bawah || kanan ? 0 : rad, bawah || kiri ? 0 : rad
+        ]);
         ctx.fill();
       }
     }
     [[0, 0], [0, n - 7], [n - 7, 0]].forEach(function (p) {
       var fx = x + p[1] * c, fy = y + p[0] * c;
       ctx.lineWidth = c; ctx.strokeStyle = '#000';
-      rrect(ctx, fx + c / 2, fy + c / 2, 6 * c, 6 * c, 2 * c); ctx.stroke();
+      rrect(ctx, fx + c / 2, fy + c / 2, 6 * c, 6 * c, 1.5 * c); ctx.stroke();
       rrect(ctx, fx + 2 * c, fy + 2 * c, 3 * c, 3 * c, c); ctx.fill();
     });
     var lx = x + l0 * c, ls = logo * c, m = c * 0.7;
