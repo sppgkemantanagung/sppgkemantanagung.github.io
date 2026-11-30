@@ -157,7 +157,7 @@ Aturan menu:
 - Key di `gizi.porsi_*` harus sama dengan `key` di `komponen_gizi`.
 - Logika tampil otomatis: menu bertanggal hari ini (WIB) → jika tidak ada, menu terakhir sebelum hari ini → jika tidak ada, menu terdekat berikutnya. Pengunjung bisa memilih tanggal lain lewat dropdown.
 - Status "Aman dikonsumsi / Batas waktu terlewati" hanya muncul untuk menu hari ini.
-- **Label QR**: tombol *Download Label QR* di bawah banner aturan membuat PNG hitam-putih 1260×840 px (QR ke `url_situs`, koreksi error H, modul kotak menyambung agar tahan cetak HVS & noda, ikon kecil di tengah). Digambar dengan canvas di `main.js` (`gambarLabel`).
+- **Label QR**: tombol *Download Label QR* di bawah banner aturan membuat PNG hitam-putih 1260×840 px (QR ke `url_situs`, koreksi error H, modul kotak menyambung agar tahan cetak HVS & noda, ikon kecil di tengah) + kartu batas jam konsumsi per kelompok dari `batas_konsumsi`. Digambar dengan canvas di `main.js` (`gambarLabel`).
 - Menu lama boleh dihapus berkala agar file tetap ringan (misalnya simpan 30 hari terakhir).
 
 ## 3.5 Admin panel (`admin.html`)

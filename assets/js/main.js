@@ -482,71 +482,115 @@
       });
     });
 
-    // --- Kanan: ajakan & langkah
+    // --- Kanan: ajakan, batas jam konsumsi, langkah
     var rx = 730, rw = 470, cx = rx + rw / 2;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
 
     // Pita "PINDAI KODE INI"
     spasi('4px');
-    ctx.font = '800 24px "Plus Jakarta Sans", sans-serif';
-    var pita = 'PINDAI KODE INI', pw = ctx.measureText(pita).width + 100;
-    rrect(ctx, cx - pw / 2, 104, pw, 54, 27); ctx.fill();
+    ctx.font = '800 22px "Plus Jakarta Sans", sans-serif';
+    var pita = 'PINDAI KODE INI', pw = ctx.measureText(pita).width + 92;
+    rrect(ctx, cx - pw / 2, 46, pw, 48, 24); ctx.fill();
     ctx.fillStyle = '#fff';
-    ctx.fillText(pita, cx + 18, 132);
-    ctx.font = '900 22px ' + FA; spasi('0px');
-    ctx.fillText(glyph('fa-camera'), cx - pw / 2 + 34, 131);
+    ctx.fillText(pita, cx + 16, 71);
+    ctx.font = '900 20px ' + FA; spasi('0px');
+    ctx.fillText(glyph('fa-camera'), cx - pw / 2 + 32, 70);
     ctx.fillStyle = '#000';
 
     // Judul
-    pasFont(ctx, 'MENU & GIZI', rw, 92, '800');
-    ctx.fillText('MENU & GIZI', cx, 228);
-    rrect(ctx, rx + 40, 278, rw - 80, 82, 18); ctx.fill();
+    pasFont(ctx, 'MENU & GIZI', rw, 80, '800');
+    ctx.fillText('MENU & GIZI', cx, 146);
+    rrect(ctx, rx + 55, 190, rw - 110, 64, 16); ctx.fill();
     ctx.fillStyle = '#fff'; spasi('6px');
-    pasFont(ctx, 'HARI INI', rw - 140, 58, '800');
-    ctx.fillText('HARI INI', cx + 3, 321);
+    pasFont(ctx, 'HARI INI', rw - 170, 46, '800');
+    ctx.fillText('HARI INI', cx + 3, 223);
     spasi('0px'); ctx.fillStyle = '#000';
 
-    // Garis putus-putus dengan titik tengah
-    ctx.lineWidth = 3; ctx.setLineDash([12, 9]);
-    ctx.beginPath(); ctx.moveTo(rx, 405); ctx.lineTo(rx + rw, 405); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.beginPath(); ctx.arc(cx, 405, 9, 0, Math.PI * 2); ctx.fill();
+    // Batas jam konsumsi per kelompok (dari menu.json)
+    var batas = menuData ? daftarBatas() : [];
+    var zona = (menuData && menuData.zona_waktu) || 'WIB';
+    if (batas.length) {
+      // Judul seksi di tengah garis putus-putus
+      var judul = 'KONSUMSI SEBELUM JAM';
+      ctx.lineWidth = 3; ctx.setLineDash([12, 9]);
+      ctx.beginPath(); ctx.moveTo(rx, 296); ctx.lineTo(rx + rw, 296); ctx.stroke();
+      ctx.setLineDash([]);
+      spasi('2px'); ctx.font = '800 18px "Plus Jakarta Sans", sans-serif';
+      var jw = ctx.measureText(judul).width + 44;
+      ctx.fillStyle = '#fff'; ctx.fillRect(cx - jw / 2 - 10, 280, jw + 20, 32);
+      ctx.fillStyle = '#000';
+      ctx.fillText(judul, cx + 14, 297); spasi('0px');
+      ctx.font = '900 18px ' + FA;
+      ctx.fillText(glyph('fa-clock'), cx - jw / 2 + 12, 296);
 
-    // Tiga langkah
+      // Kartu tiket: atas = kelompok, bawah (hitam) = jam
+      var gap = 12, bw = (rw - gap * (batas.length - 1)) / batas.length, by = 320, bh = 132, sp = 54;
+      var label = function (b) { return String(b.kelompok || '').replace(/\s*\/\s*/g, ' · ').toUpperCase(); };
+      // Ukuran huruf seragam di semua kartu (mengikuti teks terpanjang)
+      var ukLabel = Math.min.apply(null, batas.map(function (b) { return pasFont(ctx, label(b), bw - 16, 17, '800'); }));
+      var ukJam = Math.min.apply(null, batas.map(function (b) { return pasFont(ctx, String(b.jam || ''), bw - 30, 36, '800'); }));
+      batas.forEach(function (b, i) {
+        var bx = rx + i * (bw + gap), bc = bx + bw / 2;
+        ctx.save(); rrect(ctx, bx, by, bw, bh, 16); ctx.clip();
+        ctx.fillRect(bx, by + sp, bw, bh - sp);
+        ctx.restore();
+        ctx.lineWidth = 4; rrect(ctx, bx, by, bw, bh, 16); ctx.stroke();
+        ctx.font = '900 17px ' + FA;
+        var ik = glyph(String(b.ikon || 'fa-clock').replace(/fa-(solid|regular)\s*/g, '').trim());
+        var lbl = label(b);
+        ctx.font = '800 ' + ukLabel + 'px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(lbl, bc, by + 39);
+        ctx.font = '900 16px ' + FA; ctx.fillText(ik, bc, by + 17);
+        ctx.fillStyle = '#fff';
+        ctx.font = '800 ' + ukJam + 'px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(String(b.jam || ''), bc, by + sp + 30);
+        spasi('3px'); ctx.font = '700 14px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(zona, bc + 1.5, by + bh - 15); spasi('0px');
+        ctx.fillStyle = '#000';
+      });
+
+      // Peringatan
+      var pesan = 'LEWAT JAM? JANGAN DIKONSUMSI!';
+      pasFont(ctx, pesan, rw - 40, 20, '800');
+      var mw = ctx.measureText(pesan).width;
+      ctx.fillText(pesan, cx + 14, 484);
+      ctx.font = '900 20px ' + FA;
+      ctx.fillText(glyph('fa-ban'), cx - mw / 2 - 2, 483);
+    }
+
+    // Tiga langkah (ringkas)
     var langkah = [[glyph('fa-mobile-screen-button'), 'Buka kamera'], [glyph('fa-qrcode'), 'Pindai kode'], [glyph('fa-leaf'), 'Cek gizinya']];
-    var lx = [rx + 75, cx, rx + rw - 75], ly = 482;
-    ctx.lineWidth = 4;
+    var lx = [rx + 75, cx, rx + rw - 75], ly = 552;
     lx.forEach(function (x, i) {
-      if (i) { // panah penghubung
-        var a = lx[i - 1] + 58, b = x - 58;
-        ctx.setLineDash([8, 7]);
+      if (i) {
+        var a = lx[i - 1] + 44, b = x - 44;
+        ctx.lineWidth = 3; ctx.setLineDash([7, 6]);
         ctx.beginPath(); ctx.moveTo(a, ly); ctx.lineTo(b - 6, ly); ctx.stroke();
         ctx.setLineDash([]);
-        ctx.beginPath(); ctx.moveTo(b, ly); ctx.lineTo(b - 14, ly - 9); ctx.lineTo(b - 14, ly + 9); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(b, ly); ctx.lineTo(b - 12, ly - 8); ctx.lineTo(b - 12, ly + 8); ctx.closePath(); ctx.fill();
       }
-      ctx.beginPath(); ctx.arc(x, ly, 46, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.stroke();
-      ctx.font = '900 38px ' + FA;
+      ctx.beginPath(); ctx.arc(x, ly, 34, 0, Math.PI * 2); ctx.lineWidth = 4; ctx.stroke();
+      ctx.font = '900 28px ' + FA;
       ctx.fillText(langkah[i][0], x, ly + 1);
-      ctx.font = '700 21px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText(langkah[i][1], x, ly + 76);
-      ctx.lineWidth = 4;
+      ctx.font = '700 17px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(langkah[i][1], x, ly + 56);
     });
 
     // Alamat situs
     var domain = urlSitus().replace(/^https?:\/\//, '').replace(/\/$/, '');
-    rrect(ctx, rx, 610, rw, 70, 35); ctx.lineWidth = 4; ctx.stroke();
-    ctx.font = '900 26px ' + FA;
-    ctx.fillText(glyph('fa-globe'), rx + 42, 645);
-    pasFont(ctx, domain, rw - 110, 26, '700');
+    rrect(ctx, rx, 646, rw, 58, 29); ctx.lineWidth = 4; ctx.stroke();
+    ctx.font = '900 22px ' + FA;
+    ctx.fillText(glyph('fa-globe'), rx + 38, 675);
+    pasFont(ctx, domain, rw - 100, 24, '700');
     ctx.textAlign = 'left';
-    ctx.fillText(domain, rx + 72, 646);
+    ctx.fillText(domain, rx + 64, 676);
 
     // Identitas
     ctx.textAlign = 'center';
     var nama = profilData.nama_singkat || '';
     var lokasi = profilData.label_lokasi || '';
-    if (nama) { pasFont(ctx, nama.toUpperCase(), rw, 24, '800'); ctx.fillText(nama.toUpperCase(), cx, 724); }
-    if (lokasi) { pasFont(ctx, lokasi, rw, 18, '600'); ctx.fillText(lokasi, cx, 756); }
+    if (nama) { pasFont(ctx, nama.toUpperCase(), rw, 22, '800'); ctx.fillText(nama.toUpperCase(), cx, 744); }
+    if (lokasi) { pasFont(ctx, lokasi, rw, 17, '600'); ctx.fillText(lokasi, cx, 774); }
 
     return cv;
   }
