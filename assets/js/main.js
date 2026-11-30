@@ -68,82 +68,10 @@
     $el.html('<div class="col-12 empty-state"><i class="fa-solid fa-triangle-exclamation me-2"></i>' + esc(pesan) + '</div>');
   }
 
-  /* ---------------- Log kunjungan (anonim) ----------------
-     Dikirim ke Google Apps Script (tools/log-pengunjung.gs) jika
-     profil.json punya "log_url". Tidak ada IP/nama/cookie; ID pengunjung
-     = kode acak di localStorage. Perangkat admin tidak dihitung. */
-
-  function deteksiPerangkat(ua) {
-    var tablet = /iPad|Tablet|PlayBook|Silk/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua)) ||
-      (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
-    var perangkat = tablet ? 'Tablet' : /Mobi|iPhone|iPod|Android/i.test(ua) ? 'HP' : 'Komputer';
-    var m, os = 'Lainnya';
-    if ((m = ua.match(/Android\s(\d+)/))) os = 'Android ' + m[1];
-    else if (/iPhone|iPad|iPod/.test(ua) || (tablet && /Macintosh/.test(ua))) os = 'iOS';
-    else if (/Windows/.test(ua)) os = 'Windows';
-    else if (/CrOS/.test(ua)) os = 'ChromeOS';
-    else if (/Mac OS X/.test(ua)) os = 'macOS';
-    else if (/Linux/.test(ua)) os = 'Linux';
-    var b = [
-      [/FBAN|FBAV|FB_IAB/, 'Facebook (aplikasi)'], [/Instagram/, 'Instagram (aplikasi)'], [/TikTok|musical_ly/i, 'TikTok (aplikasi)'],
-      [/SamsungBrowser/, 'Samsung Internet'], [/MiuiBrowser/, 'Mi Browser'], [/UCBrowser/, 'UC Browser'],
-      [/OPR\/|Opera/, 'Opera'], [/Edg\//, 'Edge'], [/CriOS|Chrome\//, 'Chrome'], [/FxiOS|Firefox\//, 'Firefox'], [/Safari\//, 'Safari']
-    ].filter(function (x) { return x[0].test(ua); })[0];
-    return { perangkat: perangkat, os: os, browser: b ? b[1] : 'Lainnya' };
-  }
-
-  function catatKunjungan(url) {
-    try {
-      if (!url || !/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) return;
-      if (location.protocol === 'file:' || /^(localhost|127\.|10\.|192\.168\.)/.test(location.hostname)) return;
-      if (localStorage.getItem('sppg_tanpa_log') === '1') return;
-      var ua = navigator.userAgent || '';
-      if (navigator.webdriver || /bot|crawl|spider|slurp|headless|lighthouse|preview/i.test(ua)) return;
-
-      var acak = function () { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); };
-      var pid = localStorage.getItem('sppg_pid'), baru = !pid;
-      if (!pid) { pid = acak(); localStorage.setItem('sppg_pid', pid); }
-      var ref = '';
-      try { ref = document.referrer ? new URL(document.referrer).hostname.replace(/^www\./, '') : ''; } catch (e) { ref = ''; }
-      if (ref === location.hostname) ref = '';
-      var q = new URLSearchParams(location.search);
-      var dasar = $.extend({
-        kunjungan: acak(), pengunjung: pid,
-        halaman: location.pathname + (location.hash || ''), judul: document.title,
-        sumber: q.get('utm_source') || q.get('src') || ref || 'Langsung',
-        layar: screen.width + 'x' + screen.height,
-        bahasa: navigator.language || '',
-        zona: (Intl.DateTimeFormat().resolvedOptions().timeZone || ''),
-        koneksi: (navigator.connection && navigator.connection.effectiveType) || '',
-        ua: ua
-      }, deteksiPerangkat(ua));
-      var kirim = function (data) {
-        var body = JSON.stringify(data);
-        if (navigator.sendBeacon && navigator.sendBeacon(url, new Blob([body], { type: 'text/plain' }))) return;
-        fetch(url, { method: 'POST', mode: 'no-cors', keepalive: true, body: body }).catch(function () {});
-      };
-      kirim($.extend({ jenis: 'view', baru: baru }, dasar));
-
-      var mulai = Date.now(), scroll = 0, selesai = false;
-      $(window).on('scroll.log', function () {
-        var h = document.documentElement.scrollHeight - window.innerHeight;
-        if (h > 0) scroll = Math.max(scroll, Math.round(window.scrollY / h * 100));
-      });
-      var akhir = function () {
-        if (selesai) return;
-        selesai = true;
-        kirim({ jenis: 'end', kunjungan: dasar.kunjungan, pengunjung: pid, durasi: Math.round((Date.now() - mulai) / 1000), scroll: scroll, ua: ua });
-      };
-      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') akhir(); });
-      window.addEventListener('pagehide', akhir);
-    } catch (e) { /* log tidak boleh mengganggu website */ }
-  }
-
   /* ---------------- Profil ---------------- */
 
   function renderProfil(p) {
     profilData = p || {};
-    catatKunjungan(profilData.log_url);
     // Isi semua elemen [data-bind="key"] dengan nilai teks dari profil.json
     $('[data-bind]').each(function () {
       var key = $(this).data('bind');

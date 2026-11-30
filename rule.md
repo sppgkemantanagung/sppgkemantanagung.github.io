@@ -15,6 +15,7 @@ Aturan ini wajib diikuti setiap kali menambah atau mengubah website, supaya kode
   | Google Fonts – Plus Jakarta Sans | – | Font utama |
 | SheetJS (xlsx) | 0.20.3 | Impor/ekspor Excel di admin panel (dimuat hanya saat dibutuhkan) |
 | Select2 (+ tema bootstrap-5 1.3.0) | 4.1.0-rc.0 | Dropdown nama yang bisa dicari di Rekap Absen (hanya `admin.html`) |
+| GoatCounter (`gc.zgo.at/count.js`) | – | Statistik pengunjung tanpa cookie (hanya `index.html`) |
 | qrcode-generator | 1.4.4 | QR code pada tombol *Download Label QR* (dimuat hanya saat tombol diklik) |
 - Library baru boleh ditambah asal berbasis CDN dan tidak butuh build. Catat di tabel di atas.
 
@@ -35,8 +36,6 @@ Aturan ini wajib diikuti setiap kali menambah atau mengubah website, supaya kode
 │       ├── logo/       # bgn.png, mbg.png, sppg.png
 │       ├── staff/      # Foto staff
 │       └── relawan/    # Foto relawan
-├── tools/
-│   └── log-pengunjung.gs  # Google Apps Script penerima log pengunjung (ditempel di Google)
 └── data/               # SEMUA konten yang bisa diedit
     ├── profil.json
     ├── staff.json
@@ -45,7 +44,6 @@ Aturan ini wajib diikuti setiap kali menambah atau mengubah website, supaya kode
     ├── menu.json
     ├── pic.enc.json    # Data PIC sekolah/posyandu, TERENKRIPSI (JANGAN diedit manual)
     ├── absen.enc.json  # Rekap absen relawan, TERENKRIPSI (JANGAN diedit manual)
-    ├── rahasia.enc.json # Kunci baca log pengunjung, TERENKRIPSI (JANGAN diedit manual)
     ├── absen-lampiran/ # Scan daftar hadir (.bin terenkripsi), dikelola dari admin
     └── admins.json     # Daftar admin + token terenkripsi (JANGAN diedit manual)
 ```
@@ -177,7 +175,7 @@ Aturan menu:
 
 **Rekap Absen** (superadmin, biasanya tiap Jumat): peserta = semua relawan + staff yang jabatannya mengandung *Admin* atau *Asisten Lapangan* (`ABSEN_STAFF` di `admin.js`). 1 periode **selalu Senin–Jumat**. Semua otomatis dihitung **hadir**; yang diinput hanya siapa tidak masuk (pilih nama lewat dropdown yang bisa dicari, boleh beberapa sekaligus), hari apa, dan keterangannya (Sakit / Izin / Alpa / Cuti). Hari yang tidak beroperasi ditandai dengan klik nama hari di tabel hasil, dan **penyebabnya wajib diisi** (tanggal merah, karhutla, dll.); hari itu tidak dihitung. Tidak ada kolom catatan. Tahap 1 = simpan rekap di web, tahap 2 = unggah scan daftar hadir (gambar/PDF, maks 15 MB, gambar besar dikecilkan ke 2400 px). Daftar peserta disimpan sebagai salinan per rekap, jadi rekap lama tidak berubah walaupun data relawan berubah (ada tombol *Perbarui daftar peserta*). Rekap dan lampiran **dienkripsi** dengan `dataKey` yang sama dengan PIC, karena repo publik. Tiap rekap bisa diunduh sebagai Excel.
 
-**Log Pengunjung** (superadmin): `main.js` (`catatKunjungan`) mengirim log anonim tiap kunjungan ke Google Apps Script (`tools/log-pengunjung.gs`) yang menyimpannya di Google Sheet: waktu, perangkat (HP/Tablet/Komputer), OS, browser, ukuran layar, sumber (referrer / `?utm_source=` / `?src=`), bahasa, zona waktu, koneksi, pengunjung baru/lama, lama di halaman, dan seberapa jauh di-scroll. **Tidak** menyimpan IP, nama, atau cookie; ID pengunjung = kode acak di localStorage. Tidak dikirim dari localhost, bot, atau perangkat yang pernah login admin (`localStorage.sppg_tanpa_log`, bisa diubah di tab Log). URL aplikasi web ada di `profil.json` (`log_url`, publik). Kunci baca disimpan terenkripsi di `rahasia.enc.json`. Grafik digambar sendiri dengan SVG/HTML tanpa library. Cara pasang ada di kepala file `.gs` dan di tab Log. Catatan: siapa pun yang tahu URL bisa mengirim log palsu; kalau angka tampak janggal, cek Google Sheet-nya.
+**Log Pengunjung** (superadmin): statistik lewat **GoatCounter** (akun `sppgkemantanagung`, dashboard https://sppgkemantanagung.goatcounter.com). Script dipasang di `index.html` saja, tanpa cookie dan tanpa data pribadi. Dashboard menampilkan kunjungan per hari/jam, ukuran layar (HP/tablet/komputer), sistem operasi, browser, referrer, dan lokasi. Perangkat yang login admin diberi `localStorage.skipgc = "t"` sehingga tidak dihitung (bisa diubah di tab Log). Halaman `admin.html` tidak memuat GoatCounter.
 
 **Impor / ekspor Excel** (tab Relawan dan Sekolah & 3B): unduh template (berisi data saat ini untuk update, atau kosong untuk data baru), isi di Excel, unggah `.xlsx/.xls/.csv`. Pratinjau (baru / diubah / dihapus / error) tampil sebelum disimpan. Pencocokan: penerima lewat `ID` (atau nama), relawan lewat `Tim + Nama`. Mode *Sinkron penuh* menghapus data yang tidak ada di file. Kolom yang tidak ada di file tidak diubah.
 

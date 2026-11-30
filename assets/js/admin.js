@@ -25,7 +25,6 @@
     penerima: 'data/penerima.json',
     pic: 'data/pic.enc.json',
     absen: 'data/absen.enc.json',
-    rahasia: 'data/rahasia.enc.json',
     profil: 'data/profil.json',
     admins: 'data/admins.json'
   };
@@ -54,7 +53,7 @@
 
   var session = null;   // { id, nama, role, token, dataKey }
   var store = {};       // { key: { data, sha, plain? } }
-  var ENC_FILES = ['pic', 'absen', 'rahasia'];   // file terenkripsi dengan dataKey
+  var ENC_FILES = ['pic', 'absen'];   // file terenkripsi dengan dataKey
   var currentTab = null;
 
   /* =====================================================
@@ -478,7 +477,7 @@
       if (p) {
         session = { id: list[i].id, nama: list[i].nama, role: list[i].role, token: p.token, dataKey: p.dataKey || null };
         sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
-        localStorage.setItem('sppg_tanpa_log', '1');   // kunjungan admin tidak ikut dihitung
+        localStorage.setItem('skipgc', 't');   // kunjungan admin tidak dihitung GoatCounter
         return true;
       }
     }
@@ -2980,373 +2979,44 @@
   }
 
   /* =====================================================
-     Log Pengunjung (superadmin)
-     - Website mengirim log anonim ke Google Apps Script (tools/log-pengunjung.gs)
-       yang menyimpannya di Google Sheet.
-     - URL aplikasi web disimpan di profil.json (log_url, publik karena dipakai website);
-       kunci baca disimpan terenkripsi di rahasia.enc.json.
-     - Grafik digambar sendiri (SVG/HTML), tanpa library.
+     Log Pengunjung (superadmin) — GoatCounter
+     - index.html memuat script GoatCounter (tanpa cookie, tanpa data pribadi).
+     - Statistik dibuka di dashboard GoatCounter.
+     - Perangkat admin tidak dihitung: GoatCounter melewati browser yang
+       punya localStorage "skipgc" = "t" (diset saat login admin).
      ===================================================== */
 
-  var LOG_RENTANG = [
-    { k: '1', label: 'Hari ini', hari: 1 },
-    { k: '7', label: '7 hari', hari: 7 },
-    { k: '30', label: '30 hari', hari: 30 },
-    { k: '90', label: '90 hari', hari: 90 }
-  ];
-  var LOG_RAMP = ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e'];
-  var HARI_PENDEK = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
-  var logRentang = '7', logCache = {};
-
-  function logCfg() {
-    return {
-      url: String((store.profil.data || {}).log_url || '').trim(),
-      kunci: String(((store.rahasia && store.rahasia.plain) || {}).log_kunci || '').trim()
-    };
-  }
-
-  function logUrl(cfg, dari, sampai) {
-    return cfg.url + (cfg.url.indexOf('?') < 0 ? '?' : '&') + 'kunci=' + encodeURIComponent(cfg.kunci) + '&dari=' + dari + '&sampai=' + sampai;
-  }
-
-  async function ambilLog(cfg, dari, sampai) {
-    var res;
-    try { res = await fetch(logUrl(cfg, dari, sampai), { cache: 'no-store' }); }
-    catch (e) { throw new Error('Tidak bisa menghubungi Google Apps Script. Periksa URL & koneksi internet.'); }
-    var j;
-    try { j = await res.json(); } catch (e) { throw new Error('Balasan Apps Script tidak valid. Pastikan deployment "Aplikasi web" dengan akses "Siapa saja".'); }
-    if (!j.ok) throw new Error(j.error || 'Apps Script menolak permintaan.');
-    return j;
-  }
-
-  /* ---------- Pengaturan ---------- */
-
-  function formLogHtml(cfg) {
-    var gsUrl = 'https://github.com/' + CONFIG.owner + '/' + CONFIG.repo + '/blob/' + CONFIG.branch + '/tools/log-pengunjung.gs';
-    return '<ol class="lg-steps">' +
-      '<li>Buat <b>Google Sheet</b> baru, mis. "Log Pengunjung SPPG".</li>' +
-      '<li>Menu <b>Ekstensi → Apps Script</b>. Hapus isinya, tempel seluruh isi <a href="' + gsUrl + '" target="_blank" rel="noopener">tools/log-pengunjung.gs</a>, lalu Simpan.</li>' +
-      '<li>Pilih fungsi <b>setup</b> → <b>Jalankan</b> → izinkan akses. Buka <i>Log eksekusi</i>, salin <b>KUNCI ADMIN</b>.</li>' +
-      '<li><b>Terapkan → Deployment baru → Aplikasi web</b>. Jalankan sebagai: <i>Saya</i>. Akses: <i>Siapa saja</i>. Salin URL (berakhiran <code>/exec</code>).</li>' +
-      '<li>Tempel URL &amp; kunci di bawah, lalu Simpan. Koneksi dites otomatis.</li></ol>' +
-      '<div class="row g-2"><div class="col-md-8"><label class="form-label small mb-1" for="lgUrl">URL aplikasi web</label>' +
-      '<input type="url" class="form-control" id="lgUrl" placeholder="https://script.google.com/macros/s/…/exec" value="' + escA(cfg.url) + '"></div>' +
-      '<div class="col-md-4"><label class="form-label small mb-1" for="lgKunci">Kunci admin</label>' +
-      '<input type="password" class="form-control" id="lgKunci" autocomplete="off" value="' + escA(cfg.kunci) + '"></div></div>' +
-      '<p class="small text-muted mt-2 mb-0"><i class="fa-solid fa-lock me-1"></i>URL disimpan di profil.json (dipakai website untuk mengirim log). Kunci disimpan <b>terenkripsi</b>, hanya untuk membaca log.</p>';
-  }
-
-  async function simpanLogCfg($root) {
-    var url = $root.find('#lgUrl').val().trim(), kunci = $root.find('#lgKunci').val().trim();
-    if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(url)) throw new Error('URL harus berbentuk https://script.google.com/macros/s/…/exec');
-    if (!kunci) throw new Error('Kunci admin wajib diisi.');
-    busy(true, 'Mengetes koneksi…');
-    try { await ambilLog({ url: url, kunci: kunci }, todayISO(), todayISO()); } finally { busy(false); }
-    var profil = clone(store.profil.data);
-    if (profil.log_url !== url) { profil.log_url = url; await saveFile('profil', profil, 'Atur URL log pengunjung'); }
-    var r = $.extend(clone(store.rahasia.plain || {}), { log_kunci: kunci });
-    if (JSON.stringify(r) !== JSON.stringify(store.rahasia.plain || {})) await saveEnc('rahasia', r, 'Atur kunci log pengunjung', 'Pengaturan rahasia');
-    logCache = {};
-  }
-
-  /* ---------- Pengolahan data ---------- */
-
-  function namaSumber(s) {
-    s = String(s || '').toLowerCase();
-    if (!s || s === 'langsung') return 'Langsung';
-    var peta = [[/google\./, 'Google'], [/bing\./, 'Bing'], [/facebook|fb\.|^m\.me/, 'Facebook'], [/instagram/, 'Instagram'],
-      [/whatsapp|wa\.me/, 'WhatsApp'], [/^t\.co$|twitter|^x\.com/, 'X / Twitter'], [/tiktok/, 'TikTok'], [/youtube|youtu\.be/, 'YouTube'],
-      [/^qr$/, 'QR label']];
-    for (var i = 0; i < peta.length; i++) if (peta[i][0].test(s)) return peta[i][1];
-    return s;
-  }
-
-  function olahLog(j, dari, sampai) {
-    var K = j.kolom || [], rows = (j.baris || []).map(function (r) { var o = {}; K.forEach(function (k, i) { o[k] = r[i]; }); return o; });
-    var akhir = {};
-    rows.forEach(function (r) { if (r.jenis === 'end') akhir[r.kunjungan] = r; });
-    var view = rows.filter(function (r) { return r.jenis === 'view'; }).map(function (v) {
-      var w = new Date(+v.waktu + 7 * 3600e3), e = akhir[v.kunjungan];
-      v.tgl = w.toISOString().slice(0, 10); v.jam = w.getUTCHours(); v.dow = (w.getUTCDay() + 6) % 7;
-      v.durasi = e ? +e.durasi : null; v.scroll = e ? +e.scroll : null;
-      v.sumberNama = namaSumber(v.sumber);
-      return v;
-    }).filter(function (v) { return v.tgl >= dari && v.tgl <= sampai; });
-    view.sort(function (a, b) { return b.waktu - a.waktu; });
-    return view;
-  }
-
-  function median(a) {
-    if (!a.length) return null;
-    a = a.slice().sort(function (x, y) { return x - y; });
-    var m = Math.floor(a.length / 2);
-    return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
-  }
-
-  function ringkasLog(view) {
-    var unik = {}, unikBaru = {};
-    view.forEach(function (v) { unik[v.pengunjung] = 1; if (+v.baru) unikBaru[v.pengunjung] = 1; });
-    var dur = view.map(function (v) { return v.durasi; }).filter(function (d) { return d > 0 && d < 3 * 3600; });
-    var nUnik = Object.keys(unik).length;
-    return { kunjungan: view.length, unik: nUnik, baru: Object.keys(unikBaru).length, pBaru: nUnik ? Object.keys(unikBaru).length / nUnik * 100 : 0, durasi: median(dur) };
-  }
-
-  function fmtDurasi(d) {
-    if (d == null) return '–';
-    d = Math.round(d);
-    return d < 60 ? d + ' dtk' : Math.floor(d / 60) + ' mnt ' + (d % 60 ? (d % 60) + ' dtk' : '');
-  }
-  function fmtWib(ms) {
-    return new Date(+ms).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  }
-  function hitung(view, key) { var m = {}; view.forEach(function (v) { var k = v[key] || 'Tidak diketahui'; m[k] = (m[k] || 0) + 1; }); return m; }
-
-  /* ---------- Grafik (SVG/HTML) ---------- */
-
-  function langkahRapi(v) {
-    if (v <= 1) return 1;
-    var p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p;
-    return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
-  }
-
-  // Kolom satu seri: batang ≤24px, ujung atas membulat 4px, label hanya di puncak.
-  function svgKolom(items, aria, lebar) {
-    var W = lebar || 760, H = lebar && lebar < 600 ? 230 : 210, L = 38, R = 8, T = 22, B = 26, pw = W - L - R, ph = H - T - B, n = items.length;
-    var slot = pw / Math.max(1, n), bw = Math.max(3, Math.min(24, slot - 4));
-    var vmax = Math.max.apply(null, items.map(function (i) { return i.v; }).concat([0]));
-    var step = langkahRapi(Math.max(1, vmax) / 4), max = step * 4;
-    var puncak = vmax > 0 ? items.map(function (i) { return i.v; }).indexOf(vmax) : -1;
-    var tiap = Math.max(1, Math.ceil(n / 12));
-    var s = '<svg class="lg-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escA(aria) + '">';
-    for (var g = 0; g <= 4; g++) {
-      var gy = T + ph - ph * g / 4;
-      s += '<line class="lg-grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + gy + '" y2="' + gy + '"/>' +
-        '<text class="lg-tick" x="' + (L - 6) + '" y="' + (gy + 4) + '" text-anchor="end">' + formatAngka(step * g) + '</text>';
-    }
-    items.forEach(function (it, i) {
-      var cx = L + slot * i + slot / 2, x = cx - bw / 2, h = max ? it.v / max * ph : 0, y = T + ph - h, yb = T + ph, r = Math.min(4, bw / 2, h);
-      s += '<g class="lg-col"><rect class="lg-hit" x="' + (L + slot * i) + '" y="' + T + '" width="' + slot + '" height="' + ph + '" data-tip="' + escA(it.tip) + '"/>';
-      if (h > 0) s += '<path class="lg-bar' + (i === puncak ? ' top' : '') + '" d="M' + x + ' ' + yb + 'V' + (y + r) + 'Q' + x + ' ' + y + ' ' + (x + r) + ' ' + y + 'H' + (x + bw - r) + 'Q' + (x + bw) + ' ' + y + ' ' + (x + bw) + ' ' + (y + r) + 'V' + yb + 'Z"/>';
-      s += '</g>';
-      if (i % tiap === 0) s += '<text class="lg-tick" x="' + cx + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(it.x) + '</text>';
-      if (i === puncak) s += '<text class="lg-peak" x="' + cx + '" y="' + (y - 6) + '" text-anchor="middle">' + formatAngka(it.v) + '</text>';
-    });
-    return s + '<line class="lg-axis" x1="' + L + '" x2="' + (W - R) + '" y1="' + (T + ph) + '" y2="' + (T + ph) + '"/></svg>';
-  }
-
-  function tabelSederhana(kepala, baris) {
-    return '<div class="table-responsive lg-tbl"><table class="table table-sm mb-0"><thead><tr>' + kepala.map(function (k, i) { return '<th' + (i ? ' class="text-end"' : '') + '>' + esc(k) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-      baris.map(function (b) { return '<tr>' + b.map(function (c, i) { return '<td' + (i ? ' class="text-end"' : '') + '>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
-  }
-
-  // Kartu grafik dengan tombol Grafik/Tabel (tabel = versi aksesibel)
-  function kartuGrafik(judul, sub, grafik, tabel) {
-    return '<div class="mcard lg-card"><div class="mcard-head"><span>' + judul + (sub ? ' <small class="text-muted fw-normal">' + sub + '</small>' : '') + '</span>' +
-      (tabel ? '<button type="button" class="btn btn-link btn-sm p-0 lg-flip">Tabel</button>' : '') + '</div>' +
-      '<div class="lg-chart">' + grafik + '</div>' + (tabel ? '<div class="lg-table d-none">' + tabel + '</div>' : '') + '</div>';
-  }
-
-  function barPeringkat(map, total, maks) {
-    maks = maks || 6;
-    var e = Object.keys(map).map(function (k) { return [k, map[k]]; }).sort(function (a, b) { return b[1] - a[1]; });
-    if (e.length > maks) {
-      var sisa = e.slice(maks - 1).reduce(function (a, x) { return a + x[1]; }, 0);
-      e = e.slice(0, maks - 1).concat([['Lainnya', sisa]]);
-    }
-    var top = e.length ? Math.max.apply(null, e.map(function (x) { return x[1]; })) : 1;
-    return e.length ? e.map(function (x) {
-      var pct = total ? x[1] / total * 100 : 0;
-      return '<div class="lg-rank" data-tip="' + escA(x[0] + ': ' + formatAngka(x[1]) + ' kunjungan (' + pct.toFixed(1).replace('.', ',') + '%)') + '">' +
-        '<span class="lg-rank-lbl" title="' + escA(x[0]) + '">' + esc(x[0]) + '</span>' +
-        '<span class="lg-rank-track"><span class="lg-rank-bar" style="width:' + (x[1] / top * 100).toFixed(1) + '%"></span></span>' +
-        '<span class="lg-rank-val">' + formatAngka(x[1]) + ' <small>' + Math.round(pct) + '%</small></span></div>';
-    }).join('') : '<div class="text-muted small">Belum ada data.</div>';
-  }
-
-  function petaPanas(view) {
-    var m = [], max = 0;
-    for (var d = 0; d < 7; d++) { m.push([]); for (var h = 0; h < 24; h++) m[d].push(0); }
-    view.forEach(function (v) { m[v.dow][v.jam]++; });
-    m.forEach(function (r) { r.forEach(function (x) { if (x > max) max = x; }); });
-    var html = '<div class="lg-heat"><div></div>';
-    for (var h2 = 0; h2 < 24; h2++) html += '<div class="lg-heat-h">' + (h2 % 3 === 0 ? h2 : '') + '</div>';
-    m.forEach(function (r, d) {
-      html += '<div class="lg-heat-d">' + HARI_PENDEK[d] + '</div>' + r.map(function (x, h) {
-        var i = x ? Math.min(LOG_RAMP.length - 1, Math.floor(x / max * (LOG_RAMP.length - 1e-9))) : -1;
-        return '<div class="lg-heat-c" style="background:' + (i < 0 ? '#f3f6fb' : LOG_RAMP[i]) + '" data-tip="' + escA(HARI_PENDEK[d] + ', ' + ('0' + h).slice(-2) + ':00–' + ('0' + h).slice(-2) + ':59 WIB: ' + x + ' kunjungan') + '"></div>';
-      }).join('');
-    });
-    html += '</div><div class="lg-heat-leg"><span>Sepi</span>' + LOG_RAMP.map(function (c) { return '<i style="background:' + c + '"></i>'; }).join('') + '<span>Ramai</span></div>';
-    var tabel = tabelSederhana(['Hari'].concat(['00–05', '06–11', '12–17', '18–23']), m.map(function (r, d) {
-      return [HARI_PENDEK[d]].concat([0, 6, 12, 18].map(function (a) { return String(r.slice(a, a + 6).reduce(function (s, x) { return s + x; }, 0)); }));
-    }));
-    return { html: html, tabel: tabel };
-  }
-
-  /* ---------- Panel ---------- */
+  var GOATCOUNTER = 'https://sppgkemantanagung.goatcounter.com';
 
   function renderLog($c) {
-    var cfg = logCfg();
-    if (!cfg.url || !cfg.kunci) {
-      $c.html(panelHead('Log Pengunjung', 'Pantau apakah website dikunjungi: jam, perangkat, sumber, dan lainnya.') +
-        '<div class="mcard"><div class="mcard-head"><span><i class="fa-solid fa-plug me-2"></i>Hubungkan penyimpanan log (sekali saja, ±5 menit)</span></div>' +
-        formLogHtml(cfg) + '<div class="d-flex align-items-center gap-2 mt-3"><button class="btn btn-primary-bgn" id="lgSimpan"><i class="fa-solid fa-floppy-disk me-1"></i>Simpan &amp; Tes</button><span class="small text-danger" id="lgErr"></span></div></div>');
-      $c.find('#lgSimpan').on('click', async function () {
-        $c.find('#lgErr').text('');
-        try { await simpanLogCfg($c); refresh(); } catch (e) { busy(false); $c.find('#lgErr').text(e.message); }
-      });
-      return;
-    }
-    var diabaikan = localStorage.getItem('sppg_tanpa_log') === '1';
-    $c.html(panelHead('Log Pengunjung', 'Data kunjungan website (anonim, tanpa IP). Waktu dalam WIB.',
-      '<div class="d-flex gap-2 flex-wrap"><button class="btn btn-outline-primary" id="lgReload"><i class="fa-solid fa-rotate me-1"></i>Perbarui</button>' +
-      '<button class="btn btn-outline-primary" id="lgXls"><i class="fa-solid fa-file-excel me-1"></i>Excel</button>' +
-      '<button class="btn btn-light" id="lgSet" title="Pengaturan"><i class="fa-solid fa-gear"></i></button></div>') +
-      '<div class="lg-filter"><div class="btn-group" role="group" aria-label="Rentang waktu">' + LOG_RENTANG.map(function (r) {
-        return '<button type="button" class="btn btn-sm ' + (r.k === logRentang ? 'btn-primary-bgn' : 'btn-outline-primary') + '" data-rentang="' + r.k + '">' + esc(r.label) + '</button>';
+    var dilewati = localStorage.getItem('skipgc') === 't';
+    var fitur = [
+      ['fa-solid fa-chart-column', 'Ada pengunjung atau tidak', 'Jumlah kunjungan per hari; pilih rentang pendek (mis. 1 hari) untuk melihat per jam.'],
+      ['fa-solid fa-mobile-screen', 'Perangkat', 'Bagian <b>Sizes</b>: HP, tablet, laptop/monitor (dari ukuran layar).'],
+      ['fa-brands fa-android', 'Sistem & browser', 'Bagian <b>Systems</b> (Android, iOS, Windows) dan <b>Browsers</b>.'],
+      ['fa-solid fa-link', 'Asal kunjungan', 'Bagian <b>Referrers</b> (Facebook, Google, dll.) dan <b>Locations</b>.']
+    ];
+    $c.html(panelHead('Log Pengunjung', 'Statistik pengunjung website lewat GoatCounter (gratis, tanpa cookie, tanpa data pribadi).') +
+      '<div class="row g-3">' +
+      '<div class="col-lg-7"><div class="mcard"><div class="mcard-head"><span><i class="fa-solid fa-chart-line me-2"></i>Dashboard Statistik</span></div>' +
+      '<p class="mb-3">Grafik pengunjung, jam kunjungan, dan perangkat ada di dashboard GoatCounter. Login dengan email &amp; password akun GoatCounter.</p>' +
+      '<a class="btn btn-primary-bgn btn-lg" href="' + GOATCOUNTER + '" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square me-2"></i>Buka Statistik</a>' +
+      '<div class="small text-muted mt-2">' + esc(GOATCOUNTER.replace('https://', '')) + '</div></div></div>' +
+      '<div class="col-lg-5"><div class="mcard"><div class="mcard-head"><span><i class="fa-solid fa-laptop me-2"></i>Perangkat ini</span></div>' +
+      '<p class="mb-2">Kunjungan dari browser ini ke website <b>' + (dilewati ? 'tidak dihitung' : 'dihitung') + '</b>.</p>' +
+      '<p class="small text-muted">Perangkat yang pernah login admin otomatis tidak dihitung, agar statistik hanya berisi pengunjung sungguhan.</p>' +
+      '<button class="btn btn-outline-primary btn-sm" id="lgDevice">' + (dilewati ? 'Hitung kunjungan perangkat ini' : 'Jangan hitung perangkat ini') + '</button></div></div>' +
+      '<div class="col-12"><div class="mcard"><div class="mcard-head"><span><i class="fa-solid fa-circle-question me-2"></i>Yang bisa dilihat di dashboard</span></div>' +
+      '<div class="row g-3">' + fitur.map(function (f) {
+        return '<div class="col-md-6 col-xl-3"><div class="lg-fitur"><i class="' + f[0] + '"></i><div><b>' + f[1] + '</b><small>' + f[2] + '</small></div></div></div>';
       }).join('') + '</div>' +
-      '<span class="small text-muted ms-auto"><i class="fa-solid fa-laptop me-1"></i>Kunjungan dari perangkat ini ' + (diabaikan ? '<b>tidak dihitung</b>' : '<b>dihitung</b>') +
-      ' · <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="lgDevice">' + (diabaikan ? 'Hitung' : 'Jangan hitung') + '</button></span></div>' +
-      '<div id="lgBody"><div class="text-center p-5"><div class="spinner-border text-primary"></div></div></div>');
-
-    $c.on('click', '[data-rentang]', function () { logRentang = String($(this).data('rentang')); refresh(); })
-      .on('click', '#lgReload', function () { muatLog($c, true); })
-      .on('click', '#lgDevice', function () { if (diabaikan) localStorage.removeItem('sppg_tanpa_log'); else localStorage.setItem('sppg_tanpa_log', '1'); refresh(); })
-      .on('click', '.lg-flip', function () {
-        var $k = $(this).closest('.lg-card'), tabel = $k.find('.lg-table').hasClass('d-none');
-        $k.find('.lg-table').toggleClass('d-none', !tabel); $k.find('.lg-chart').toggleClass('d-none', tabel);
-        $(this).text(tabel ? 'Grafik' : 'Tabel');
-      })
-      .on('click', '#lgXls', run(async function () { await eksporLog(); }))
-      .on('click', '#lgSet', function () {
-        openModal({
-          title: 'Pengaturan Log Pengunjung', html: formLogHtml(logCfg()), submitLabel: 'Simpan & Tes',
-          onSubmit: async function () { await simpanLogCfg($('#formModal .modal-body')); modal.hide(); refresh(); }
-        });
-      });
-    muatLog($c, false);
+      '<p class="small text-muted mt-3 mb-0"><i class="fa-solid fa-circle-info me-1"></i>Laptop dan PC tidak bisa dibedakan pasti oleh layanan statistik mana pun; keduanya terlihat sebagai komputer (dibedakan dari ukuran layar).</p></div></div>' +
+      '</div>');
+    $c.find('#lgDevice').on('click', function () {
+      if (dilewati) localStorage.removeItem('skipgc'); else localStorage.setItem('skipgc', 't');
+      refresh();
+    });
   }
-
-  function rentangLog() {
-    var r = LOG_RENTANG.filter(function (x) { return x.k === logRentang; })[0] || LOG_RENTANG[1];
-    var sampai = todayISO(), dari = tambahHari(sampai, -(r.hari - 1));
-    return { r: r, dari: dari, sampai: sampai, dariLalu: tambahHari(dari, -r.hari), sampaiLalu: tambahHari(dari, -1) };
-  }
-
-  async function muatLog($c, paksa) {
-    var rg = rentangLog(), key = rg.dariLalu + '_' + rg.sampai, $b = $c.find('#lgBody');
-    if (!logCache[key] || paksa) {
-      if (logCache[key]) $b.css('opacity', .5);
-      try { logCache[key] = await ambilLog(logCfg(), rg.dariLalu, rg.sampai); }
-      catch (e) {
-        $b.css('opacity', 1).html('<div class="alert alert-danger"><i class="fa-solid fa-triangle-exclamation me-2"></i>' + esc(e.message) + '</div>');
-        return;
-      }
-    }
-    if (!$.contains(document, $b[0])) return;   // tab sudah berganti
-    $b.css('opacity', 1).html(htmlLog(logCache[key], rg));
-  }
-
-  function tileLog(label, nilai, kini, lalu, sub) {
-    var delta = '';
-    if (lalu != null) {
-      if (!lalu) delta = kini ? '<span class="lg-delta up">baru ada data</span>' : '';
-      else {
-        var p = (kini - lalu) / lalu * 100;
-        delta = '<span class="lg-delta ' + (p >= 0 ? 'up' : 'down') + '"><i class="fa-solid fa-arrow-' + (p >= 0 ? 'up' : 'down') + '"></i> ' + Math.abs(Math.round(p)) + '% vs periode sebelumnya</span>';
-      }
-    }
-    return '<div class="col-6 col-xl-3"><div class="mcard lg-tile"><div class="lg-tile-lbl">' + label + '</div><div class="lg-tile-val">' + nilai + '</div>' + (sub ? '<div class="lg-tile-sub">' + sub + '</div>' : '') + delta + '</div></div>';
-  }
-
-  function htmlLog(j, rg) {
-    var semua = olahLog(j, rg.dariLalu, rg.sampai);
-    var view = semua.filter(function (v) { return v.tgl >= rg.dari; }), lalu = semua.filter(function (v) { return v.tgl < rg.dari; });
-    var s = ringkasLog(view), sl = ringkasLog(lalu);
-    var catatan = j.terpotong ? '<div class="alert alert-warning py-2 small">Data sangat banyak; hanya 60.000 baris terakhir di Google Sheet yang dibaca.</div>' : '';
-    var tiles = '<div class="row g-3 mb-3">' +
-      tileLog('Kunjungan', formatAngka(s.kunjungan), s.kunjungan, sl.kunjungan) +
-      tileLog('Pengunjung unik', formatAngka(s.unik), s.unik, sl.unik) +
-      tileLog('Pengunjung baru', formatAngka(s.baru), null, null, s.unik ? Math.round(s.pBaru) + '% dari pengunjung unik' : '') +
-      tileLog('Lama di website', fmtDurasi(s.durasi), null, null, 'median per kunjungan') + '</div>';
-    if (!view.length) return catatan + tiles + '<div class="mcard text-center text-muted p-4"><i class="fa-regular fa-eye-slash fa-2x mb-2 d-block"></i>Belum ada kunjungan tercatat di periode ini.' +
-      '<div class="small mt-1">Kunjungan dari perangkat admin dan dari localhost tidak dihitung.</div></div>';
-
-    // Per hari / per jam
-    var perJam = []; for (var h = 0; h < 24; h++) perJam.push(0);
-    view.forEach(function (v) { perJam[v.jam]++; });
-    var jamItems = perJam.map(function (v, h) { var j2 = ('0' + h).slice(-2); return { x: j2, v: v, tip: j2 + ':00–' + j2 + ':59 WIB: ' + v + ' kunjungan' }; });
-    var jamPuncak = perJam.indexOf(Math.max.apply(null, perJam));
-    var kartuJam = kartuGrafik('<i class="fa-regular fa-clock me-2"></i>Jam kunjungan', '· paling ramai ' + ('0' + jamPuncak).slice(-2) + ':00 WIB',
-      svgKolom(jamItems, 'Jumlah kunjungan per jam', rg.r.hari > 1 ? 440 : 760), tabelSederhana(['Jam (WIB)', 'Kunjungan'], jamItems.map(function (i) { return [i.x + ':00', String(i.v)]; })));
-
-    var atas = '';
-    if (rg.r.hari > 1) {
-      var tgl = [], perTgl = {}, unikTgl = {};
-      for (var t = rg.dari; t <= rg.sampai; t = tambahHari(t, 1)) { tgl.push(t); perTgl[t] = 0; unikTgl[t] = {}; }
-      view.forEach(function (v) { perTgl[v.tgl]++; unikTgl[v.tgl][v.pengunjung] = 1; });
-      var hariItems = tgl.map(function (t) {
-        var d = parseISO(t), u = Object.keys(unikTgl[t]).length;
-        return { x: d.getDate() + (d.getDate() === 1 || tgl.length <= 7 ? ' ' + d.toLocaleDateString('id-ID', { month: 'short' }) : ''), v: perTgl[t], u: u, tip: formatTanggal(t, true) + ': ' + perTgl[t] + ' kunjungan · ' + u + ' pengunjung' };
-      });
-      var kartuHari = kartuGrafik('<i class="fa-solid fa-chart-column me-2"></i>Kunjungan per hari', '',
-        svgKolom(hariItems, 'Jumlah kunjungan per hari'), tabelSederhana(['Tanggal', 'Kunjungan', 'Pengunjung'], tgl.map(function (t, i) { return [formatTanggal(t, true), String(hariItems[i].v), String(hariItems[i].u)]; })));
-      var panas = petaPanas(view);
-      atas = '<div class="row g-3 mb-3"><div class="col-12">' + kartuHari + '</div>' +
-        '<div class="col-lg-6">' + kartuJam + '</div><div class="col-lg-6">' + kartuGrafik('<i class="fa-solid fa-table-cells me-2"></i>Pola mingguan', '· hari × jam', panas.html, panas.tabel) + '</div></div>';
-    } else {
-      atas = '<div class="row g-3 mb-3"><div class="col-12">' + kartuJam + '</div></div>';
-    }
-
-    var n = view.length;
-    var rank = '<div class="row g-3 mb-3">' + [
-      ['fa-solid fa-mobile-screen', 'Perangkat', hitung(view, 'perangkat')],
-      ['fa-brands fa-android', 'Sistem operasi', hitung(view, 'os')],
-      ['fa-solid fa-globe', 'Browser', hitung(view, 'browser')],
-      ['fa-solid fa-link', 'Sumber kunjungan <small class="text-muted fw-normal" title="Langsung = alamat diketik, scan QR, atau link dari WhatsApp">ⓘ</small>', hitung(view, 'sumberNama')]
-    ].map(function (x) {
-      return '<div class="col-md-6 col-xl-3"><div class="mcard"><div class="mcard-head"><span><i class="' + x[0] + ' me-2"></i>' + x[1] + '</span></div>' + barPeringkat(x[2], n) + '</div></div>';
-    }).join('') + '</div>';
-
-    var ikonPerangkat = { HP: 'fa-mobile-screen', Tablet: 'fa-tablet-screen-button', Komputer: 'fa-desktop' };
-    var terakhir = '<div class="card"><div class="card-header fw-bold d-flex justify-content-between"><span><i class="fa-solid fa-list me-2 text-primary"></i>Kunjungan terakhir</span><small class="text-muted fw-normal">' + Math.min(50, n) + ' dari ' + formatAngka(n) + '</small></div>' +
-      '<div class="table-responsive"><table class="table table-sm align-middle mb-0 lg-recent"><thead><tr><th>Waktu (WIB)</th><th>Perangkat</th><th>Sistem</th><th>Browser</th><th>Layar</th><th>Sumber</th><th class="text-end">Lama</th><th class="text-end">Scroll</th></tr></thead><tbody>' +
-      view.slice(0, 50).map(function (v) {
-        return '<tr><td class="text-nowrap">' + esc(fmtWib(v.waktu)) + (+v.baru ? ' <span class="badge text-bg-success">baru</span>' : '') + '</td>' +
-          '<td class="text-nowrap"><i class="fa-solid ' + (ikonPerangkat[v.perangkat] || 'fa-question') + ' me-1 text-muted"></i>' + esc(v.perangkat) + '</td>' +
-          '<td>' + esc(v.os) + '</td><td>' + esc(v.browser) + '</td><td>' + esc(v.layar) + '</td><td>' + esc(v.sumberNama) + '</td>' +
-          '<td class="text-end text-nowrap">' + esc(fmtDurasi(v.durasi)) + '</td><td class="text-end">' + (v.scroll == null ? '–' : v.scroll + '%') + '</td></tr>';
-      }).join('') + '</tbody></table></div></div>';
-
-    return catatan + tiles + atas + rank + terakhir;
-  }
-
-  async function eksporLog() {
-    var rg = rentangLog(), j = logCache[rg.dariLalu + '_' + rg.sampai];
-    if (!j) throw new Error('Data belum dimuat.');
-    var view = olahLog(j, rg.dari, rg.sampai);
-    if (!view.length) throw new Error('Tidak ada data di periode ini.');
-    var X = await loadXLSX();
-    var aoa = [['Waktu (WIB)', 'Halaman', 'Sumber', 'Perangkat', 'Sistem operasi', 'Browser', 'Layar', 'Bahasa', 'Zona waktu', 'Koneksi', 'Pengunjung baru', 'Lama (detik)', 'Scroll (%)', 'ID pengunjung']]
-      .concat(view.map(function (v) {
-        return [new Date(+v.waktu).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }), v.halaman, v.sumberNama, v.perangkat, v.os, v.browser, v.layar, v.bahasa, v.zona, v.koneksi,
-          +v.baru ? 'Ya' : 'Tidak', v.durasi == null ? '' : v.durasi, v.scroll == null ? '' : v.scroll, v.pengunjung];
-      }));
-    var ws = X.utils.aoa_to_sheet(aoa);
-    ws['!cols'] = [22, 18, 22, 10, 14, 18, 11, 8, 16, 8, 10, 10, 9, 16].map(function (w) { return { wch: w }; });
-    var wb = X.utils.book_new();
-    X.utils.book_append_sheet(wb, ws, 'Log');
-    X.writeFile(wb, 'log-pengunjung-' + rg.dari + '_' + rg.sampai + '.xlsx');
-  }
-
-  // Tooltip bersama untuk semua [data-tip] di grafik log
-  $(document)
-    .on('mousemove', '.lg-svg [data-tip], .lg-heat-c, .lg-rank', function (e) {
-      var $t = $('#lgTip');
-      if (!$t.length) $t = $('<div id="lgTip" class="lg-tip" role="tooltip"></div>').appendTo('body');
-      $t.text($(this).attr('data-tip')).css({ left: Math.min(e.clientX + 14, window.innerWidth - 260), top: e.clientY + 14 }).show();
-    })
-    .on('mouseleave', '.lg-svg [data-tip], .lg-heat-c, .lg-rank', function () { $('#lgTip').hide(); });
 
   /* =====================================================
      Daftar tab
@@ -3359,7 +3029,7 @@
     { key: 'absen', label: 'Rekap Absen', ikon: 'fa-solid fa-clipboard-user', files: ['absen', 'staff', 'relawan'], render: renderAbsen, superOnly: true },
     { key: 'penerima', label: 'Sekolah & 3B', ikon: 'fa-solid fa-school', files: ['penerima', 'pic'], render: renderPenerima, superOnly: true },
     { key: 'informasi', label: 'Informasi', ikon: 'fa-solid fa-circle-info', files: ['profil', 'menu'], render: renderInformasi, superOnly: true },
-    { key: 'log', label: 'Log Pengunjung', ikon: 'fa-solid fa-chart-line', files: ['profil', 'rahasia'], render: renderLog, superOnly: true },
+    { key: 'log', label: 'Log Pengunjung', ikon: 'fa-solid fa-chart-line', files: [], render: renderLog, superOnly: true },
     { key: 'admin', label: 'Admin', ikon: 'fa-solid fa-user-shield', files: ['admins'], render: renderAdmin, superOnly: true }
   ];
 
