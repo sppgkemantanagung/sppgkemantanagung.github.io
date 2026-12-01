@@ -2326,7 +2326,8 @@
   ];
   var SIKLUS_ABSEN = ['', 'S', 'I', 'A', 'C'];
   var LAMPIRAN_DIR = 'data/absen-lampiran/';
-  var MAX_LAMPIRAN = 15 * 1024 * 1024;
+  var MAX_LAMPIRAN = 50 * 1024 * 1024;   // batas aman GitHub API (file >50 MB ditolak / diperingatkan GitHub)
+  var MAX_LAMPIRAN_TXT = '50 MB';
 
   function escA(s) { return esc(s).replace(/"/g, '&quot;'); }
   function ketAbsen(k) { return KET_ABSEN.filter(function (x) { return x.k === k; })[0] || KET_ABSEN[2]; }
@@ -2853,7 +2854,7 @@
     var lamp = o.ada || [];
     openModal({
       title: o.title,
-      html: '<p class="text-muted mb-3">' + o.intro + ' Bisa <b>gambar (JPG/PNG)</b> atau <b>PDF</b>, boleh beberapa file sekaligus (maks 15 MB per file). ' +
+      html: '<p class="text-muted mb-3">' + o.intro + ' Bisa <b>gambar (JPG/PNG)</b> atau <b>PDF</b>, boleh beberapa file sekaligus (maks ' + MAX_LAMPIRAN_TXT + ' per file). ' +
         'File <b>dienkripsi</b> sebelum diunggah, hanya bisa dibuka lewat admin panel.</p>' +
         (lamp.length ? '<div class="small mb-2"><b>Sudah terlampir:</b> ' + lamp.map(function (m) { return esc(m.nama); }).join(', ') + '</div>' : '') +
         '<label class="ab-drop" for="abFile"><i class="fa-solid fa-cloud-arrow-up"></i><b>Pilih file</b><span>atau seret file ke sini</span>' +
@@ -2883,14 +2884,14 @@
         if (!files.length) throw new Error('Pilih file scan dulu.');
         files.forEach(function (f) {
           if (!jenisLampiran(f)) throw new Error(f.name + ': hanya gambar atau PDF.');
-          if (jenisLampiran(f) === 'pdf' && f.size > MAX_LAMPIRAN) throw new Error(f.name + ': lebih dari 15 MB.');
+          if (jenisLampiran(f) === 'pdf' && f.size > MAX_LAMPIRAN) throw new Error(f.name + ': lebih dari ' + MAX_LAMPIRAN_TXT + '.');
         });
         var baru = [], gagal = null;
         try {
           for (var i = 0; i < files.length; i++) {
             busy(true, 'Mengunggah ' + (i + 1) + ' dari ' + files.length + '…');
             var s = await siapkanLampiran(files[i]);
-            if (s.bytes.length > MAX_LAMPIRAN) throw new Error(files[i].name + ': lebih dari 15 MB.');
+            if (s.bytes.length > MAX_LAMPIRAN) throw new Error(files[i].name + ': lebih dari ' + MAX_LAMPIRAN_TXT + '.');
             var path = o.dir + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '.bin';
             var res = await gh('PUT', path, {
               message: o.pesan + ' — oleh ' + session.nama,
