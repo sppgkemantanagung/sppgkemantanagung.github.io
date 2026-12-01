@@ -427,6 +427,65 @@ tr.imp-sama td { color: var(--bgn-muted); }
 .ab-files li small { color: var(--bgn-muted); }
 .ab-files li.bad { color: var(--bgn-danger); }
 
+/* ---------- Rekap Distribusi ---------- */
+.ds-chip { display: inline-flex; align-items: center; font-size: .72rem; font-weight: 700; padding: 1px 8px; border-radius: 99px; margin-right: 3px; white-space: nowrap; }
+.ds-c-ubah { background: #dfeeff; color: #0b4fae; }
+.ds-c-batal { background: #fde2e2; color: #b02a37; }
+.ds-sel { font-size: .75rem; font-weight: 700; margin-left: 4px; }
+.ds-sel.min { color: #b02a37; }
+.ds-sel.plus { color: #1c6b33; }
+.ds-est { background: var(--bgn-light); border-radius: 10px; padding: 8px 12px; font-size: .88rem; }
+.ds-est small { display: block; color: var(--bgn-muted); margin-top: 2px; }
+.ds-bulan { min-width: 140px; color: var(--bgn-primary) !important; font-weight: 700; opacity: 1 !important; }
+.ab-table tfoot th { background: var(--bgn-light); color: var(--bgn-primary); }
+.ds-tr-libur td { background: #fffdf5; }
+
+/* Editor */
+.ds-date { width: auto; flex: 0 0 auto; }
+.ds-libur { border: 1px dashed var(--bgn-border); border-radius: 12px; padding: 10px 12px; }
+.ds-libur:has(input:checked) { border: 1px solid var(--bgn-accent); background: #fffaf0; }
+.ds-wrap { max-height: 52vh; overflow: auto; border: 1px solid var(--bgn-border); border-radius: 10px; }
+.ds-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .88rem; }
+.ds-table th, .ds-table td { padding: 4px 8px; border-bottom: 1px solid #eef1f6; text-align: center; vertical-align: middle; }
+.ds-table thead th { position: sticky; top: 0; background: #fff; z-index: 2; font-size: .74rem; text-transform: uppercase; letter-spacing: .04em; color: var(--bgn-muted); border-bottom: 2px solid var(--bgn-border); white-space: nowrap; }
+.ds-table .ds-nm { text-align: left; min-width: 200px; }
+.ds-table .ds-nm > span { font-weight: 600; }
+.ds-st { display: block; font-size: .74rem; color: #8a5a00; }
+.ds-bt .ds-st { color: #b02a37; font-weight: 600; }
+.ds-gsum { font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--bgn-muted); margin-left: 6px; }
+.ds-nc { width: 96px; }
+.ds-n { width: 84px; margin: 0 auto; text-align: center; font-weight: 700; }
+.ds-norm { display: none; font-size: .68rem; color: var(--bgn-muted); }
+.ds-norm.on { display: block; }
+.ds-tot { width: 90px; white-space: nowrap; }
+.ds-tot b { color: var(--bgn-primary); }
+.ds-rs { width: 30px; }
+.ds-tgc { width: 42px; }
+.ds-tg { width: 30px; height: 30px; border-radius: 8px; border: 0; background: #e4f5ea; color: #1c8c3f; font-size: .9rem; }
+.ds-tg:hover { outline: 2px solid var(--bgn-primary); }
+.ds-off .ds-tg { background: #f1f1f1; color: #9a9a9a; }
+.ds-bt .ds-tg { background: #fde2e2; color: #b02a37; }
+.ds-off td { background: repeating-linear-gradient(45deg, #f8f8f8, #f8f8f8 6px, #fdfdfd 6px, #fdfdfd 12px); }
+.ds-off .ds-nm > span { color: var(--bgn-muted); }
+.ds-ch td { background: #f3f8ff; }
+.ds-ch .ds-n { border-color: var(--bgn-secondary); }
+.ds-ket { display: none; margin-top: 4px; max-width: 320px; }
+.ds-ch .ds-ket, .ds-bt .ds-ket { display: block; }
+.ds-sum { position: sticky; bottom: -16px; margin: 12px -16px -16px; padding: 10px 16px; background: var(--bgn-light); border-top: 1px solid var(--bgn-border); display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; font-size: .9rem; z-index: 3; }
+.ds-sum-tot b { color: var(--bgn-primary); font-size: 1.05rem; }
+
+/* Jadwal lembaga */
+.ds-dy { width: 34px; height: 28px; border-radius: 7px; border: 1px solid var(--bgn-border); background: #fff; color: #b5b5b5; font-weight: 800; }
+.ds-dy.on { background: #e4f5ea; border-color: #bfe3c9; color: #1c8c3f; }
+.ds-dy:hover { outline: 2px solid var(--bgn-primary); }
+
+@media (max-width: 575.98px) {
+  .ds-table .ds-nm { min-width: 150px; }
+  .ds-n { width: 64px; padding-left: 4px; padding-right: 4px; }
+  .ds-nc { width: 70px; }
+  .ds-date { display: none; }
+}
+
 /* ---------- Log Pengunjung (GoatCounter) ---------- */
 .lg-fitur { display: flex; gap: 12px; align-items: flex-start; }
 .lg-fitur > i { font-size: 1.3rem; color: var(--bgn-secondary); width: 28px; text-align: center; margin-top: 2px; }

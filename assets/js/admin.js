@@ -25,6 +25,7 @@
     penerima: 'data/penerima.json',
     pic: 'data/pic.enc.json',
     absen: 'data/absen.enc.json',
+    distribusi: 'data/distribusi.enc.json',
     profil: 'data/profil.json',
     admins: 'data/admins.json'
   };
@@ -53,7 +54,7 @@
 
   var session = null;   // { id, nama, role, token, dataKey }
   var store = {};       // { key: { data, sha, plain? } }
-  var ENC_FILES = ['pic', 'absen'];   // file terenkripsi dengan dataKey
+  var ENC_FILES = ['pic', 'absen', 'distribusi'];   // file terenkripsi dengan dataKey
   var currentTab = null;
 
   /* =====================================================
@@ -2832,10 +2833,27 @@
   function bukaUpload(id) {
     var r = rekapById(id);
     if (!r) return;
-    var lamp = r.lampiran || [];
-    openModal({
+    modalLampiran({
       title: 'Tahap 2 — Upload Scan · ' + labelPeriode(r),
-      html: '<p class="text-muted mb-3">Unggah scan / foto daftar hadir yang sudah ditandatangani. Bisa <b>gambar (JPG/PNG)</b> atau <b>PDF</b>, boleh beberapa file sekaligus (maks 15 MB per file). ' +
+      intro: 'Unggah scan / foto daftar hadir yang sudah ditandatangani.',
+      ada: r.lampiran || [],
+      dir: LAMPIRAN_DIR + r.id + '/',
+      pesan: 'Lampiran absen ' + labelPeriode(r),
+      simpan: async function (baru) {
+        var draft = clone(absenData()), rr = draft.rekap.filter(function (x) { return x.id === r.id; })[0];
+        rr.lampiran = (rr.lampiran || []).concat(baru);
+        await saveEnc('absen', draft, 'Lampiran absen ' + labelPeriode(r), 'Rekap absen');
+      }
+    });
+  }
+
+  // Modal unggah lampiran terenkripsi (dipakai Rekap Absen & Rekap Distribusi).
+  // o: { title, intro, ada: [lampiran], dir (diakhiri "/"), pesan (commit), simpan: async function (baru) }
+  function modalLampiran(o) {
+    var lamp = o.ada || [];
+    openModal({
+      title: o.title,
+      html: '<p class="text-muted mb-3">' + o.intro + ' Bisa <b>gambar (JPG/PNG)</b> atau <b>PDF</b>, boleh beberapa file sekaligus (maks 15 MB per file). ' +
         'File <b>dienkripsi</b> sebelum diunggah, hanya bisa dibuka lewat admin panel.</p>' +
         (lamp.length ? '<div class="small mb-2"><b>Sudah terlampir:</b> ' + lamp.map(function (m) { return esc(m.nama); }).join(', ') + '</div>' : '') +
         '<label class="ab-drop" for="abFile"><i class="fa-solid fa-cloud-arrow-up"></i><b>Pilih file</b><span>atau seret file ke sini</span>' +
@@ -2873,9 +2891,9 @@
             busy(true, 'Mengunggah ' + (i + 1) + ' dari ' + files.length + '…');
             var s = await siapkanLampiran(files[i]);
             if (s.bytes.length > MAX_LAMPIRAN) throw new Error(files[i].name + ': lebih dari 15 MB.');
-            var path = LAMPIRAN_DIR + r.id + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '.bin';
+            var path = o.dir + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '.bin';
             var res = await gh('PUT', path, {
-              message: 'Lampiran absen ' + labelPeriode(r) + ' — oleh ' + session.nama,
+              message: o.pesan + ' — oleh ' + session.nama,
               content: bytesToB64(await encryptBytes(s.bytes)),
               branch: CONFIG.branch
             });
@@ -2883,11 +2901,7 @@
           }
         } catch (e) { gagal = e; }
         finally { busy(false); }
-        if (baru.length) {
-          var draft = clone(absenData()), rr = draft.rekap.filter(function (x) { return x.id === r.id; })[0];
-          rr.lampiran = (rr.lampiran || []).concat(baru);
-          await saveEnc('absen', draft, 'Lampiran absen ' + labelPeriode(r), 'Rekap absen');
-        }
+        if (baru.length) await o.simpan(baru);
         if (gagal) { if (baru.length) refresh(); throw new Error((baru.length ? baru.length + ' file berhasil, sisanya gagal: ' : '') + gagal.message); }
         modal.hide(); refresh();
       }
@@ -2979,6 +2993,624 @@
   }
 
   /* =====================================================
+     Rekap Distribusi (superadmin) — harian, biasanya sore
+     - Normalnya SEMUA sekolah & 3B menerima porsi sesuai penerima.json.
+     - Pengecualian:
+       1. Hari libur (tanggal merah, dll.) → seluruh distribusi tidak ada.
+       2. Jadwal per lembaga: PAUD/KB/TK bawaan Senin–Kamis (Jumat libur);
+          sebagian juga libur Kamis → diatur di "Jadwal Lembaga".
+       3. Perubahan harian: jumlah berubah (mis. kelas 12 libur) atau
+          lembaga tidak dikirim hari itu.
+     - Yang diinput hanya pengecualiannya; sisanya otomatis.
+     - Tahap 1: rekap di web. Tahap 2: unggah bukti (tanda terima / BAST).
+     - Data (distribusi.enc.json) & lampiran dienkripsi dengan dataKey.
+     ===================================================== */
+
+  var DS_DIR = 'data/distribusi-lampiran/';
+  var DS_KET_UBAH = ['Kelas 12 libur', 'Sebagian kelas libur', 'Ujian sekolah', 'Siswa pulang cepat', 'Penambahan siswa'];
+  var DS_KET_BATAL = ['Libur sekolah', 'Kegiatan sekolah', 'Tidak ada jadwal posyandu', 'Sekolah tutup'];
+  var HARI_KERJA = [1, 2, 3, 4, 5];
+  var dsBulan = null;   // 'YYYY-MM' bulan yang tampil di riwayat
+
+  function distData() {
+    var p = store.distribusi.plain;
+    if (!p || typeof p !== 'object') p = store.distribusi.plain = {};
+    if (!Array.isArray(p.rekap)) p.rekap = [];
+    if (!p.jadwal || typeof p.jadwal !== 'object') p.jadwal = {};
+    return p;
+  }
+  function dsById(id) { return distData().rekap.filter(function (r) { return r.id === id; })[0]; }
+  function dsByTanggal(t) { return distData().rekap.filter(function (r) { return r.tanggal === t; })[0]; }
+  function hariKerja(iso) { var g = parseISO(iso).getDay(); return g >= 1 && g <= 5; }
+  function geserHariKerja(iso, n) {
+    var t = tambahHari(iso, n);
+    while (!hariKerja(t)) t = tambahHari(t, n);
+    return t;
+  }
+  function geserBulan(ym, n) { var d = parseISO(ym + '-01'); d.setMonth(d.getMonth() + n); return toISO(d).slice(0, 7); }
+  function labelBulan(ym) { return parseISO(ym + '-01').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }); }
+
+  // Jadwal hari distribusi per lembaga (0=Minggu … 6=Sabtu). Hanya yang beda dari bawaan yang disimpan.
+  function jadwalBawaan(jenis) { return jenis === 'PAUD/KB/TK' ? [1, 2, 3, 4] : HARI_KERJA.slice(); }
+  function jadwalLembaga(l, jadwal) {
+    var j = (jadwal || distData().jadwal)[l.id];
+    return Array.isArray(j) ? j : jadwalBawaan(l.jenis);
+  }
+  function terjadwal(l, iso) { return jadwalLembaga(l).indexOf(parseISO(iso).getDay()) >= 0; }
+
+  // Daftar lembaga terbaru, urut per jenis lalu sesuai urutan di penerima.json.
+  function lembagaDist() {
+    return (store.penerima.data || []).map(function (p, i) {
+      return { id: p.id, nama: p.nama, jenis: p.jenis, nk: +p.porsi_kecil || 0, nb: +p.porsi_besar || 0, i: i };
+    }).sort(function (a, b) {
+      var x = JENIS_PENERIMA.indexOf(a.jenis), y = JENIS_PENERIMA.indexOf(b.jenis);
+      return ((x < 0 ? 99 : x) - (y < 0 ? 99 : y)) || a.i - b.i;
+    });
+  }
+  function barisDari(l, t) {
+    var kirim = terjadwal(l, t);
+    return { id: l.id, nama: l.nama, jenis: l.jenis, nk: l.nk, nb: l.nb, k: kirim ? l.nk : 0, b: kirim ? l.nb : 0, st: kirim ? 'kirim' : 'jadwal', ket: '' };
+  }
+  function barisBaru(t) { return lembagaDist().map(function (l) { return barisDari(l, t); }); }
+
+  function dsBerubah(x) { return x.st === 'kirim' && (x.k !== x.nk || x.b !== x.nb); }
+  function dsCatatan(x) { return x.st === 'batal' || dsBerubah(x); }
+
+  // st: kirim | jadwal (libur sesuai jadwal lembaga) | batal (tidak dikirim hari itu)
+  function hitungDist(r) {
+    var o = { kirim: 0, terjadwal: 0, k: 0, b: 0, nk: 0, nb: 0, ubah: 0, batal: 0, jadwal: 0, perJenis: {} };
+    if (!r.libur) (r.baris || []).forEach(function (x) {
+      if (x.st === 'jadwal') { o.jadwal++; return; }
+      o.terjadwal++; o.nk += x.nk; o.nb += x.nb;
+      if (x.st === 'batal') { o.batal++; return; }
+      var j = o.perJenis[x.jenis] = o.perJenis[x.jenis] || { n: 0, k: 0, b: 0 };
+      o.kirim++; o.k += x.k; o.b += x.b; j.n++; j.k += x.k; j.b += x.b;
+      if (dsBerubah(x)) o.ubah++;
+    });
+    o.total = o.k + o.b; o.normal = o.nk + o.nb; o.selisih = o.total - o.normal;
+    return o;
+  }
+
+  function dsSelisih(n) { return n ? '<span class="ds-sel ' + (n < 0 ? 'min' : 'plus') + '">' + (n > 0 ? '+' : '−') + formatAngka(Math.abs(n)) + '</span>' : ''; }
+  function dsChips(h, kosong) {
+    var out = (h.ubah ? '<span class="ds-chip ds-c-ubah"><i class="fa-solid fa-pen me-1"></i>' + h.ubah + ' berubah</span>' : '') +
+      (h.batal ? '<span class="ds-chip ds-c-batal"><i class="fa-solid fa-xmark me-1"></i>' + h.batal + ' tidak dikirim</span>' : '');
+    return out || (kosong == null ? '<span class="text-muted small">Sesuai normal</span>' : kosong);
+  }
+  function dsRingkasBaris(x) {
+    return x.st === 'batal' ? 'tidak dikirim' : formatAngka(x.k + x.b) + ' PM (normal ' + formatAngka(x.nk + x.nb) + ')';
+  }
+
+  /* ---------- Panel utama ---------- */
+
+  function renderDistribusi($c) {
+    var data = distData(), today = todayISO(), ini = dsByTanggal(today), kerja = hariKerja(today);
+    var adaL = ini && (ini.lampiran || []).length;
+    if (!dsBulan) dsBulan = today.slice(0, 7);
+
+    var head = panelHead('Rekap Distribusi', 'Rekap harian — diisi sore setelah distribusi ke sekolah &amp; 3B.',
+      '<div class="d-flex gap-2 flex-wrap">' +
+      '<button class="btn btn-outline-primary" data-ds="jadwal"><i class="fa-solid fa-calendar-days me-1"></i>Jadwal Lembaga</button>' +
+      '<button class="btn btn-outline-primary" data-ds="lain"><i class="fa-regular fa-calendar-plus me-1"></i>Tanggal Lain</button>' +
+      '<button class="btn btn-primary-bgn" data-ds="tgl" data-t="' + today + '"><i class="fa-solid fa-truck-ramp-box me-1"></i>Rekap Hari Ini</button></div>');
+
+    // --- Kartu 1: dua tahap hari ini
+    function langkah(no, done, judul, ket, tombol) {
+      return '<li class="' + (done ? 'done' : '') + '"><span class="ab-step-no">' + (done ? '<i class="fa-solid fa-check"></i>' : no) + '</span>' +
+        '<div class="ab-step-txt"><b>' + judul + '</b><small>' + ket + '</small></div>' + tombol + '</li>';
+    }
+    var h1 = ini ? hitungDist(ini) : null, sore = new Date().getHours() >= 13;
+    var status = ini ? (ini.libur ? 'Libur' : adaL ? 'Selesai' : 'Tinggal upload bukti') : !kerja ? 'Akhir pekan' : sore ? 'Waktunya rekap!' : 'Rekap sore ini';
+    var kartuTahap = '<div class="mcard' + (kerja && sore && !(ini && (ini.libur || adaL)) ? ' mcard-warn' : '') + '">' +
+      '<div class="mcard-head"><span><i class="fa-solid fa-truck-fast me-2"></i>Hari Ini · ' + esc(formatTanggal(today)) + '</span>' +
+      '<small class="fw-bold ' + (ini && (ini.libur || adaL) ? 'text-success' : 'text-warning-emphasis') + '">' + status + '</small></div>';
+    if (!kerja && !ini) {
+      kartuTahap += '<div class="mcard-empty"><i class="fa-solid fa-mug-hot"></i><div>Hari ini <b>' + esc(HARI[parseISO(today).getDay()]) + '</b>, biasanya tidak ada distribusi.' +
+        '<div class="mt-2"><button class="btn btn-sm btn-outline-primary" data-ds="tgl" data-t="' + today + '">Tetap rekap hari ini</button></div></div></div></div>';
+    } else {
+      kartuTahap += '<ol class="ab-steps">' +
+        langkah(1, !!ini, 'Rekap distribusi',
+          ini ? (ini.libur ? 'Tidak ada distribusi: ' + esc(ini.libur) : h1.kirim + ' lembaga · <strong>' + formatAngka(h1.total) + ' PM</strong>' + (h1.ubah + h1.batal ? ' · ' + (h1.ubah + h1.batal) + ' perubahan' : ' · sesuai normal'))
+            : 'Sudah terisi otomatis sesuai jadwal — tinggal cek perubahan',
+          ini ? '<button class="btn btn-sm btn-outline-primary" data-ds="tgl" data-t="' + today + '"><i class="fa-solid fa-pen me-1"></i>Ubah</button>'
+            : '<button class="btn btn-sm btn-primary-bgn" data-ds="tgl" data-t="' + today + '"><i class="fa-solid fa-play me-1"></i>Mulai</button>') +
+        (ini && ini.libur ? langkah(2, true, 'Upload bukti distribusi', 'Tidak perlu (libur)', '')
+          : langkah(2, !!adaL, 'Upload bukti distribusi',
+            adaL ? adaL + ' file terlampir' : 'Foto/scan tanda terima atau BAST (gambar / PDF)',
+            '<button class="btn btn-sm ' + (adaL ? 'btn-outline-primary' : 'btn-accent') + '" data-ds="upload"' + (ini ? ' data-id="' + esc(ini.id) + '"' : ' disabled title="Selesaikan tahap 1 dulu"') + '><i class="fa-solid fa-cloud-arrow-up me-1"></i>' + (adaL ? 'Tambah' : 'Upload') + '</button>')) +
+        '</ol></div>';
+    }
+
+    // --- Kartu 2: ringkasan hari ini (atau perkiraan sesuai jadwal)
+    var kartuRingkas;
+    if (ini && !ini.libur) {
+      var catat = ini.baris.filter(dsCatatan);
+      kartuRingkas = '<div class="mcard"><div class="mcard-head"><span><i class="fa-solid fa-chart-simple me-2"></i>Distribusi Hari Ini</span><small class="text-muted">' + h1.kirim + ' lembaga</small></div>' +
+        '<div class="ab-big"><span class="ab-big-num">' + formatAngka(h1.total) + '</span> <span class="text-muted">PM</span> ' + dsSelisih(h1.selisih) +
+        '<div class="ab-big-sub">Kecil <b>' + formatAngka(h1.k) + '</b> · Besar <b>' + formatAngka(h1.b) + '</b> · ' + dsChips(h1) + '</div></div>' +
+        (catat.length ? '<ul class="ab-who">' + catat.slice(0, 5).map(function (x) {
+          return '<li><span>' + esc(x.nama) + '</span><span class="ds-chip ' + (x.st === 'batal' ? 'ds-c-batal' : 'ds-c-ubah') + '">' + esc(dsRingkasBaris(x)) + '</span></li>';
+        }).join('') + (catat.length > 5 ? '<li class="text-muted small">+' + (catat.length - 5) + ' lainnya</li>' : '') + '</ul>' : '') + '</div>';
+    } else {
+      var est = hitungDist({ baris: barisBaru(today) }), libJ = barisBaru(today).filter(function (x) { return x.st === 'jadwal'; });
+      kartuRingkas = '<div class="mcard"><div class="mcard-head"><span><i class="fa-solid fa-lightbulb me-2"></i>Cara Rekap</span></div>' +
+        '<ol class="ab-how"><li>Klik <b>Rekap Hari Ini</b> — semua lembaga otomatis terisi <b>porsi normal</b> sesuai jadwal.</li>' +
+        '<li>Ada perubahan? Ganti angkanya, atau klik <b>✓</b> jika lembaga itu tidak dikirim.</li>' +
+        '<li>Simpan, lalu <b>upload bukti</b> distribusi.</li></ol>' +
+        (kerja ? '<div class="ds-est"><span>Normal hari ini: <b>' + est.kirim + ' lembaga · ' + formatAngka(est.total) + ' PM</b></span>' +
+          (libJ.length ? '<small>' + libJ.length + ' lembaga libur sesuai jadwal ' + esc(HARI[parseISO(today).getDay()]) + ' (' + esc(libJ.map(function (x) { return x.jenis; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).join(', ')) + ')</small>' : '') + '</div>' : '') +
+        '</div>';
+    }
+
+    // --- Pengingat: hari kerja yang belum direkap (45 hari terakhir, sejak rekap pertama)
+    var pertama = data.rekap.reduce(function (m, r) { return !m || r.tanggal < m ? r.tanggal : m; }, null), belum = [];
+    if (pertama) {
+      var mulai = pertama > tambahHari(today, -45) ? pertama : tambahHari(today, -45);
+      for (var t = mulai; t < today; t = tambahHari(t, 1)) if (hariKerja(t) && !dsByTanggal(t)) belum.push(t);
+    }
+    var tanpaBukti = data.rekap.filter(function (r) { return !r.libur && !(r.lampiran || []).length && r.tanggal < today; }).length;
+    var pengingat = belum.length || tanpaBukti ? '<div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 py-2">' +
+      (belum.length ? '<span><i class="fa-solid fa-triangle-exclamation me-1"></i><b>' + belum.length + ' hari belum direkap:</b></span>' +
+        belum.slice(-8).map(function (t) { return '<button class="btn btn-sm btn-light" data-ds="tgl" data-t="' + t + '">' + esc(formatTanggal(t, true)) + '</button>'; }).join('') : '') +
+      (tanpaBukti ? '<span class="ms-auto small"><i class="fa-solid fa-paperclip me-1"></i>' + tanpaBukti + ' rekap belum ada bukti</span>' : '') + '</div>' : '';
+
+    // --- Riwayat per bulan
+    var rb = data.rekap.filter(function (r) { return r.tanggal.slice(0, 7) === dsBulan; }).sort(function (a, b) { return a.tanggal < b.tanggal ? 1 : -1; });
+    var tb = { hari: 0, k: 0, b: 0, total: 0, selisih: 0 };
+    var riwayat = rb.length ? '<div class="table-responsive"><table class="table ab-table align-middle mb-0"><thead><tr>' +
+      '<th>Tanggal</th><th class="text-center">Lembaga</th><th class="text-end">Kecil</th><th class="text-end">Besar</th><th class="text-end">Total PM</th><th>Perubahan</th><th>Bukti</th><th class="text-end">Aksi</th></tr></thead><tbody>' +
+      rb.map(function (r) {
+        var h = hitungDist(r), lamp = r.lampiran || [], now = r.tanggal === today;
+        if (!r.libur) { tb.hari++; tb.k += h.k; tb.b += h.b; tb.total += h.total; tb.selisih += h.selisih; }
+        var tgl = '<td class="text-nowrap"><b>' + esc(formatTanggal(r.tanggal, true)) + '</b>' + (now ? ' <span class="badge text-bg-primary">Hari ini</span>' : '') + '</td>';
+        var aksi = '<td class="text-end text-nowrap">' +
+          (r.libur ? '' : '<button class="btn ' + (lamp.length ? 'btn-light' : 'btn-accent') + ' btn-icon" data-ds="upload" data-id="' + esc(r.id) + '" title="Upload bukti"><i class="fa-solid fa-cloud-arrow-up"></i></button> ' +
+            '<button class="btn btn-light btn-icon" data-ds="xls" data-id="' + esc(r.id) + '" title="Unduh Excel"><i class="fa-solid fa-file-excel"></i></button> ') +
+          '<button class="btn btn-outline-primary btn-icon" data-ds="tgl" data-t="' + r.tanggal + '" title="Edit"><i class="fa-solid fa-pen"></i></button> ' +
+          '<button class="btn btn-outline-danger btn-icon" data-ds="del" data-id="' + esc(r.id) + '" title="Hapus"><i class="fa-solid fa-trash"></i></button></td>';
+        if (r.libur) return '<tr class="ds-tr-libur' + (now ? ' is-now' : '') + '">' + tgl + '<td colspan="6"><span class="ab-off-chip"><i class="fa-solid fa-ban me-1"></i>Tidak ada distribusi · ' + esc(r.libur) + '</span></td>' + aksi + '</tr>';
+        return '<tr' + (now ? ' class="is-now"' : '') + '>' + tgl +
+          '<td class="text-center">' + h.kirim + (h.jadwal ? ' <small class="text-muted" title="Libur sesuai jadwal lembaga">(+' + h.jadwal + ' libur)</small>' : '') + '</td>' +
+          '<td class="text-end">' + formatAngka(h.k) + '</td><td class="text-end">' + formatAngka(h.b) + '</td>' +
+          '<td class="text-end text-nowrap"><b>' + formatAngka(h.total) + '</b> ' + dsSelisih(h.selisih) + '</td>' +
+          '<td>' + dsChips(h) + '</td>' +
+          '<td>' + (lamp.length ? lamp.map(function (m, li) {
+            var pdf = /pdf/.test(m.tipe);
+            return '<span class="ab-file"><button class="btn btn-link btn-sm p-0" data-ds="lihat" data-id="' + esc(r.id) + '" data-li="' + li + '" title="' + escA(m.nama + ' · ' + ukuranFile(m.ukuran)) + '">' +
+              '<i class="fa-regular ' + (pdf ? 'fa-file-pdf' : 'fa-file-image') + ' me-1"></i>' + esc(m.nama.length > 18 ? m.nama.slice(0, 16) + '…' : m.nama) + '</button>' +
+              '<button class="ab-x" data-ds="unduh" data-id="' + esc(r.id) + '" data-li="' + li + '" title="Unduh"><i class="fa-solid fa-download"></i></button>' +
+              '<button class="ab-x" data-ds="dell" data-id="' + esc(r.id) + '" data-li="' + li + '" title="Hapus lampiran"><i class="fa-solid fa-xmark"></i></button></span>';
+          }).join('') : '<span class="badge text-bg-warning">Belum upload</span>') + '</td>' + aksi + '</tr>';
+      }).join('') + '</tbody><tfoot><tr><th>Total ' + tb.hari + ' hari</th><th></th><th class="text-end">' + formatAngka(tb.k) + '</th><th class="text-end">' + formatAngka(tb.b) + '</th>' +
+      '<th class="text-end text-nowrap">' + formatAngka(tb.total) + ' ' + dsSelisih(tb.selisih) + '</th><th colspan="3"></th></tr></tfoot></table></div>'
+      : '<div class="text-center text-muted p-4"><i class="fa-regular fa-folder-open fa-2x mb-2 d-block"></i>Belum ada rekap distribusi di bulan ini.</div>';
+
+    $c.html(head + pengingat +
+      '<div class="row g-3 mb-3"><div class="col-lg-7">' + kartuTahap + '</div><div class="col-lg-5">' + kartuRingkas + '</div></div>' +
+      '<div class="card"><div class="card-header d-flex flex-wrap align-items-center gap-2"><span class="fw-bold me-auto"><i class="fa-solid fa-clock-rotate-left me-2 text-primary"></i>Riwayat Rekap</span>' +
+      '<div class="btn-group btn-group-sm"><button class="btn btn-light" data-ds="bln" data-n="-1" title="Bulan sebelumnya"><i class="fa-solid fa-chevron-left"></i></button>' +
+      '<span class="btn btn-light disabled ds-bulan">' + esc(labelBulan(dsBulan)) + '</span>' +
+      '<button class="btn btn-light" data-ds="bln" data-n="1" title="Bulan berikutnya"><i class="fa-solid fa-chevron-right"></i></button></div>' +
+      '<button class="btn btn-sm btn-outline-success" data-ds="xlsbln"' + (rb.length ? '' : ' disabled') + '><i class="fa-solid fa-file-excel me-1"></i>Excel Bulan Ini</button></div>' + riwayat + '</div>');
+
+    $c.on('click', '[data-ds]', run(async function () {
+      var act = $(this).data('ds'), id = $(this).data('id'), li = +$(this).data('li');
+      if (act === 'tgl') return bukaDist(String($(this).data('t')));
+      if (act === 'lain') return bukaDist(saranTanggalDist());
+      if (act === 'jadwal') return bukaJadwal();
+      if (act === 'bln') { dsBulan = geserBulan(dsBulan, +$(this).data('n')); return refresh(); }
+      if (act === 'xlsbln') return eksporDistBulan(dsBulan);
+      var r = id ? dsById(id) : null;
+      if (!r) return;
+      if (act === 'upload') return uploadDist(r.id);
+      if (act === 'xls') return eksporDist(r);
+      if (act === 'lihat') return bukaLampiran(r.lampiran[li], false);
+      if (act === 'unduh') return bukaLampiran(r.lampiran[li], true);
+      if (act === 'dell') return hapusLampiranDist(r.id, li);
+      if (act === 'del') return hapusDist(r.id);
+    }));
+  }
+
+  // Tanggal usulan untuk "Tanggal Lain": hari kerja terakhir yang belum direkap.
+  function saranTanggalDist() {
+    var t = todayISO();
+    for (var i = 0; i < 60; i++) {
+      t = geserHariKerja(t, -1);
+      if (!dsByTanggal(t)) return t;
+    }
+    return geserHariKerja(todayISO(), -1);
+  }
+
+  /* ---------- Tahap 1: editor rekap harian ---------- */
+
+  function bukaDist(t, paksa) {
+    var lama = dsByTanggal(t);
+    var d = lama ? clone(lama) : { id: newId('dist'), tanggal: t, baris: barisBaru(t) };
+    if (!Array.isArray(d.baris) || !d.baris.length) d.baris = barisBaru(t);   // rekap libur tidak menyimpan baris
+    var libur = d.libur || '', liburOn = !!d.libur, dirty = !!paksa;
+    var g = parseISO(t).getDay();
+
+    // Lembaga / porsi normal berubah sejak rekap dibuat?
+    var kini = lembagaDist(), byId = {};
+    kini.forEach(function (l) { byId[l.id] = l; });
+    var adaId = d.baris.map(function (x) { return x.id; });
+    var beda = lama && !lama.libur ? kini.filter(function (l) { return adaId.indexOf(l.id) < 0; }).length +
+      d.baris.filter(function (x) { var l = byId[x.id]; return !l || l.nk !== x.nk || l.nb !== x.nb || l.nama !== x.nama; }).length : 0;
+
+    // Perubahan di rekap sebelumnya (bisa dipakai lagi, mis. kelas 12 libur seminggu)
+    var prev = distData().rekap.filter(function (r) { return r.tanggal < t && !r.libur && (r.baris || []).length; })
+      .sort(function (a, b) { return a.tanggal < b.tanggal ? 1 : -1; })[0];
+    var prevUbah = !lama && prev ? prev.baris.filter(dsCatatan) : [];
+
+    var html =
+      (beda ? '<div class="alert alert-info py-2 d-flex align-items-center gap-2 flex-wrap" id="dsSyncBox"><i class="fa-solid fa-school"></i>' +
+        '<span class="me-auto">Data Sekolah &amp; 3B berubah sejak rekap ini dibuat (' + beda + ' lembaga).</span>' +
+        '<button type="button" class="btn btn-sm btn-primary-bgn" id="dsSync">Perbarui daftar lembaga</button></div>' : '') +
+
+      '<div class="ab-sec"><div class="ab-sec-title"><span class="ab-num">1</span>Tanggal</div>' +
+      '<div class="ab-week"><button type="button" class="btn btn-light" data-dn="-1" title="Hari kerja sebelumnya"><i class="fa-solid fa-chevron-left"></i></button>' +
+      '<div class="ab-week-lbl"><b>' + esc(formatTanggal(t)) + '</b>' + (t === todayISO() ? ' <span class="badge text-bg-primary ms-1">Hari ini</span>' : '') +
+      (lama ? ' <span class="badge text-bg-success ms-1">Sudah direkap</span>' : '') + '</div>' +
+      '<input type="date" class="form-control ds-date" id="dsDate" value="' + t + '" aria-label="Pilih tanggal">' +
+      '<button type="button" class="btn btn-light" data-dn="1" title="Hari kerja berikutnya"><i class="fa-solid fa-chevron-right"></i></button></div>' +
+      (!hariKerja(t) ? '<div class="small text-warning-emphasis mt-1"><i class="fa-solid fa-triangle-exclamation me-1"></i>' + HARI[g] + ' biasanya tidak ada distribusi.</div>' : '') +
+      '<div class="ds-libur mt-2"><div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="dsLibur"' + (liburOn ? ' checked' : '') + '>' +
+      '<label class="form-check-label" for="dsLibur">Hari ini <b>tidak ada distribusi sama sekali</b> (tanggal merah / libur)</label></div>' +
+      '<div id="dsLiburBox" class="mt-2' + (liburOn ? '' : ' d-none') + '"><div class="ab-libur-presets">' + PENYEBAB_LIBUR.map(function (p) {
+        return '<button type="button" class="ab-pk' + (libur === p ? ' on' : '') + '" data-preset="' + escA(p) + '">' + esc(p) + '</button>';
+      }).join('') + '</div>' +
+      '<input type="text" class="form-control form-control-sm mt-2" id="dsLiburIn" maxlength="80" placeholder="Penyebab (wajib), mis. Tanggal merah – Hari Natal" value="' + escA(libur) + '"></div></div></div>' +
+
+      '<div id="dsIsi"' + (liburOn ? ' class="d-none"' : '') + '>' +
+      (prevUbah.length ? '<div class="alert alert-warning py-2 d-flex align-items-start gap-2 flex-wrap" id="dsCarry"><i class="fa-solid fa-clock-rotate-left mt-1"></i>' +
+        '<div class="me-auto small"><b>' + esc(formatTanggal(prev.tanggal, true)) + '</b> ada ' + prevUbah.length + ' perubahan: ' +
+        prevUbah.slice(0, 3).map(function (x) { return esc(x.nama) + ' (' + esc(dsRingkasBaris(x)) + ')'; }).join(', ') + (prevUbah.length > 3 ? ', …' : '') +
+        '<br>Masih berlaku hari ini?</div><button type="button" class="btn btn-sm btn-accent" id="dsCarryOk"><i class="fa-solid fa-copy me-1"></i>Pakai lagi</button></div>' : '') +
+      '<div class="ab-sec mb-0"><div class="ab-sec-title"><span class="ab-num">2</span>Jumlah distribusi <small class="text-muted fw-normal ms-1">sudah terisi porsi normal — ubah yang berbeda saja</small></div>' +
+      '<div class="ab-hint"><span><i class="fa-solid fa-keyboard me-1"></i>Ketik angka baru jika jumlah berubah (Enter = lanjut ke kolom berikutnya)</span>' +
+      '<span><i class="fa-solid fa-circle-check me-1"></i>Klik <b>✓</b> untuk menandai lembaga tidak dikirim</span></div>' +
+      '<div id="dsTable"></div></div></div>' +
+      '<datalist id="dsKetUbah">' + DS_KET_UBAH.map(function (k) { return '<option value="' + escA(k) + '">'; }).join('') + '</datalist>' +
+      '<datalist id="dsKetBatal">' + DS_KET_BATAL.map(function (k) { return '<option value="' + escA(k) + '">'; }).join('') + '</datalist>' +
+      '<div class="ds-sum" id="dsSum"></div>';
+
+    openModal({
+      title: (lama ? 'Edit' : 'Tahap 1 —') + ' Rekap Distribusi · ' + formatTanggal(t, true),
+      xl: true,
+      html: html,
+      submitLabel: 'Simpan Rekap',
+      onMount: function ($b) {
+        function rowHtml(x, i) {
+          var off = x.st !== 'kirim', ub = dsBerubah(x), tot = off ? 0 : x.k + x.b;
+          var lbl = x.st === 'jadwal' ? 'Libur sesuai jadwal (' + HARI[g] + ')' : x.st === 'batal' ? 'Tidak dikirim' : '';
+          var bisaKirim = terjadwal(x, t);
+          return '<tr class="ds-row' + (off ? ' ds-off' : '') + (ub ? ' ds-ch' : '') + (x.st === 'batal' ? ' ds-bt' : '') + '" data-i="' + i + '">' +
+            '<td class="ds-tgc"><button type="button" class="ds-tg" data-tg="' + i + '" title="' + escA(off ? (bisaKirim ? 'Tandai dikirim' : 'Tetap kirim walau jadwal libur') : 'Tandai tidak dikirim') + '">' +
+            (off ? '<i class="fa-solid fa-xmark"></i>' : '<i class="fa-solid fa-check"></i>') + '</button></td>' +
+            '<td class="ds-nm"><span>' + esc(x.nama) + '</span>' + (lbl ? '<small class="ds-st">' + lbl + '</small>' : '') +
+            (x.st === 'jadwal' ? '' : '<input type="text" class="form-control form-control-sm ds-ket" data-i="' + i + '" maxlength="80" list="' + (x.st === 'batal' ? 'dsKetBatal' : 'dsKetUbah') + '" placeholder="Keterangan (opsional), mis. ' + (x.st === 'batal' ? 'Libur sekolah' : 'Kelas 12 libur') + '" value="' + escA(x.ket || '') + '">') + '</td>' +
+            ['k', 'b'].map(function (f) {
+              var n = f === 'k' ? x.nk : x.nb;
+              return '<td class="ds-nc"><input type="number" class="form-control form-control-sm ds-n" data-i="' + i + '" data-f="' + f + '" min="0" step="1" inputmode="numeric" value="' + (off ? '' : x[f]) + '"' +
+                (off ? ' disabled placeholder="–"' : '') + ' aria-label="' + (f === 'k' ? 'Porsi kecil' : 'Porsi besar') + ' ' + escA(x.nama) + '">' +
+                '<small class="ds-norm' + (!off && x[f] !== n ? ' on' : '') + '">normal ' + n + '</small></td>';
+            }).join('') +
+            '<td class="ds-tot"><b>' + (off ? '–' : formatAngka(tot)) + '</b>' + (off ? '' : dsSelisih(tot - x.nk - x.nb)) + '</td>' +
+            '<td class="ds-rs">' + (ub ? '<button type="button" class="ab-x" data-rs="' + i + '" title="Kembalikan ke normal"><i class="fa-solid fa-rotate-left"></i></button>' : '') + '</td></tr>';
+        }
+        function renderTable() {
+          var grup = null, out = '<div class="table-responsive ds-wrap"><table class="ds-table"><thead><tr><th></th><th class="text-start">Lembaga</th><th>Porsi Kecil</th><th>Porsi Besar</th><th>Total</th><th></th></tr></thead><tbody>';
+          d.baris.forEach(function (x, i) {
+            if (x.jenis !== grup) { grup = x.jenis; out += '<tr class="ab-grp"><td colspan="6">' + esc(grup) + ' <span class="ds-gsum" data-gj="' + escA(grup) + '"></span></td></tr>'; }
+            out += rowHtml(x, i);
+          });
+          $b.find('#dsTable').html(out + '</tbody></table></div>');
+          renderSum();
+        }
+        function renderRow(i) {
+          var $old = $b.find('tr.ds-row[data-i="' + i + '"]');
+          $old.replaceWith(rowHtml(d.baris[i], i));
+          renderSum();
+        }
+        function renderSum() {
+          if (liburOn) { $b.find('#dsSum').html('<span class="ab-off-chip"><i class="fa-solid fa-ban me-1"></i>Tidak ada distribusi' + (libur ? ' · ' + esc(libur) : '') + '</span>'); return; }
+          var h = hitungDist({ baris: d.baris });
+          $b.find('.ds-gsum').each(function () {
+            var j = h.perJenis[$(this).data('gj')];
+            $(this).text(j ? j.n + ' lembaga · ' + formatAngka(j.k + j.b) + ' PM' : 'tidak ada yang dikirim');
+          });
+          $b.find('#dsSum').html('<span><b>' + h.kirim + '</b> lembaga dikirim' + (h.jadwal ? ' <small class="text-muted">(' + h.jadwal + ' libur jadwal)</small>' : '') + '</span>' +
+            '<span>Kecil <b>' + formatAngka(h.k) + '</b></span><span>Besar <b>' + formatAngka(h.b) + '</b></span>' +
+            '<span class="ds-sum-tot">Total <b>' + formatAngka(h.total) + ' PM</b> ' + dsSelisih(h.selisih) + '</span>' + dsChips(h, ''));
+        }
+        function setLibur(on) {
+          liburOn = on; dirty = true;
+          $b.find('#dsLiburBox').toggleClass('d-none', !on);
+          $b.find('#dsIsi').toggleClass('d-none', on);
+          if (on) setTimeout(function () { $b.find('#dsLiburIn').trigger('focus'); }, 50);
+          renderSum();
+        }
+        function pindah(t2) {
+          if (!t2 || t2 === t) return;
+          if (dirty && !confirmBox('Perubahan di tanggal ini belum disimpan. Tetap pindah tanggal?')) { $b.find('#dsDate').val(t); return; }
+          bukaDist(t2);
+        }
+
+        renderTable();
+
+        $b.on('click', '[data-dn]', function () { pindah(geserHariKerja(t, +$(this).data('dn'))); })
+          .on('change', '#dsDate', function () { pindah(this.value); })
+          .on('change', '#dsLibur', function () { setLibur(this.checked); })
+          .on('click', '[data-preset]', function () {
+            libur = String($(this).data('preset')); dirty = true;
+            $b.find('#dsLiburIn').val(libur);
+            $b.find('[data-preset]').removeClass('on').filter(this).addClass('on');
+            renderSum();
+          })
+          .on('input', '#dsLiburIn', function () { libur = this.value; dirty = true; $b.find('[data-preset]').removeClass('on'); renderSum(); })
+          .on('focus', '.ds-n', function () { this.select(); })
+          .on('input', '.ds-n', function () {
+            var i = +$(this).data('i'), f = $(this).data('f'), x = d.baris[i], v = parseInt(this.value, 10);
+            x[f] = isNaN(v) || v < 0 ? 0 : v; dirty = true;
+            var $tr = $(this).closest('tr'), tot = x.k + x.b, ub = dsBerubah(x);
+            $tr.toggleClass('ds-ch', ub);
+            $(this).siblings('.ds-norm').toggleClass('on', x[f] !== (f === 'k' ? x.nk : x.nb));
+            $tr.find('.ds-tot').html('<b>' + formatAngka(tot) + '</b>' + dsSelisih(tot - x.nk - x.nb));
+            $tr.find('.ds-rs').html(ub ? '<button type="button" class="ab-x" data-rs="' + i + '" title="Kembalikan ke normal"><i class="fa-solid fa-rotate-left"></i></button>' : '');
+            renderSum();
+          })
+          .on('keydown', '.ds-n, .ds-ket', function (e) {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            var $all = $b.find('.ds-n:not(:disabled)'), ix = $all.index(this);
+            if ($(this).hasClass('ds-ket')) ix = $all.index($(this).closest('tr').find('.ds-n').last());
+            if (ix >= 0 && ix < $all.length - 1) $all.eq(ix + 1).trigger('focus');
+          })
+          .on('input', '.ds-ket', function () { d.baris[+$(this).data('i')].ket = this.value; dirty = true; })
+          .on('click', '[data-rs]', function () {
+            var i = +$(this).data('rs'), x = d.baris[i];
+            x.k = x.nk; x.b = x.nb; x.ket = ''; dirty = true;
+            renderRow(i);
+          })
+          .on('click', '[data-tg]', function () {
+            var i = +$(this).data('tg'), x = d.baris[i];
+            if (x.st === 'kirim') { x.st = terjadwal(x, t) ? 'batal' : 'jadwal'; x.k = 0; x.b = 0; }
+            else { x.st = 'kirim'; x.k = x.nk; x.b = x.nb; }
+            x.ket = ''; dirty = true;
+            renderRow(i);
+            if (x.st === 'batal') $b.find('tr.ds-row[data-i="' + i + '"] .ds-ket').trigger('focus');
+          })
+          .on('click', '#dsCarryOk', function () {
+            var n = 0;
+            prevUbah.forEach(function (p) {
+              var x = d.baris.filter(function (y) { return y.id === p.id; })[0];
+              if (!x || x.st === 'jadwal') return;
+              if (p.st === 'batal') { x.st = 'batal'; x.k = 0; x.b = 0; }
+              else { x.st = 'kirim'; x.k = p.k; x.b = p.b; }
+              x.ket = p.ket || ''; n++;
+            });
+            dirty = true;
+            $b.find('#dsCarry').replaceWith('<div class="alert alert-success py-2 small"><i class="fa-solid fa-check me-1"></i>' + n + ' perubahan dari ' + esc(formatTanggal(prev.tanggal, true)) + ' diterapkan. Cek lagi jumlahnya di bawah.</div>');
+            renderTable();
+          })
+          .on('click', '#dsSync', function () {
+            var lamaById = {};
+            d.baris.forEach(function (x) { lamaById[x.id] = x; });
+            d.baris = kini.map(function (l) {
+              var x = lamaById[l.id];
+              if (!x) return barisDari(l, t);
+              var normal = !dsCatatan(x) && x.st === 'kirim';
+              x.nama = l.nama; x.jenis = l.jenis; x.nk = l.nk; x.nb = l.nb;
+              if (normal) { x.k = l.nk; x.b = l.nb; }
+              return x;
+            });
+            dirty = true;
+            $b.find('#dsSyncBox').remove();
+            renderTable();
+          });
+      },
+      onSubmit: async function () {
+        var cap = { oleh: session.nama, waktu: new Date().toISOString() }, kini2 = dsById(d.id), r;
+        if (liburOn) {
+          var sebab = String(libur || '').trim();
+          if (!sebab) throw new Error('Isi penyebab tidak ada distribusi (mis. Tanggal merah).');
+          r = { id: d.id, tanggal: t, libur: sebab, baris: [] };
+        } else {
+          d.baris.forEach(function (x) {
+            if (x.st === 'kirim' && !(x.k + x.b)) throw new Error(x.nama + ': jumlahnya 0. Klik ✓ untuk menandai tidak dikirim.');
+          });
+          r = {
+            id: d.id, tanggal: t,
+            baris: d.baris.map(function (x) {
+              return { id: x.id, nama: x.nama, jenis: x.jenis, nk: x.nk, nb: x.nb, k: x.st === 'kirim' ? x.k : 0, b: x.st === 'kirim' ? x.b : 0, st: x.st, ket: x.st === 'jadwal' ? '' : String(x.ket || '').trim() };
+            })
+          };
+        }
+        r.lampiran = (kini2 && kini2.lampiran) || [];
+        r.dibuat = (kini2 && kini2.dibuat) || cap;
+        r.diperbarui = cap;
+        var draft = clone(distData()), ix = -1;
+        draft.rekap.forEach(function (x, i) { if (x.id === r.id || x.tanggal === r.tanggal) ix = i; });
+        if (ix >= 0) draft.rekap[ix] = r; else draft.rekap.push(r);
+        draft.rekap.sort(function (a, b) { return a.tanggal < b.tanggal ? 1 : -1; });
+        await saveEnc('distribusi', draft, (kini2 ? 'Edit' : 'Buat') + ' rekap distribusi ' + t, 'Rekap distribusi');
+        dsBulan = t.slice(0, 7);
+        modal.hide(); refresh();
+        if (!r.libur && !r.lampiran.length) toast('Tahap 1 selesai. Lanjutkan tahap 2: upload bukti distribusi.');
+      }
+    });
+  }
+
+  /* ---------- Jadwal hari distribusi per lembaga ---------- */
+
+  function bukaJadwal() {
+    var jd = clone(distData().jadwal), HR = HARI_KERJA;
+    var urut = ['PAUD/KB/TK'].concat(JENIS_PENERIMA.filter(function (j) { return j !== 'PAUD/KB/TK'; }));
+    var list = lembagaDist().sort(function (a, b) { return (urut.indexOf(a.jenis) - urut.indexOf(b.jenis)) || a.i - b.i; });
+
+    function render($b) {
+      var grup = null, out = '<div class="table-responsive ds-wrap"><table class="ds-table ds-jadwal"><thead><tr><th class="text-start">Lembaga</th>' +
+        HR.map(function (g) { return '<th>' + HARI[g].slice(0, 3) + '</th>'; }).join('') + '<th></th></tr></thead><tbody>';
+      list.forEach(function (l) {
+        if (l.jenis !== grup) {
+          grup = l.jenis;
+          out += '<tr class="ab-grp"><td colspan="' + (HR.length + 2) + '">' + esc(grup) + ' <span class="ds-gsum">bawaan ' + esc(jadwalBawaan(grup).map(function (g) { return HARI[g].slice(0, 3); }).join(', ')) + '</span></td></tr>';
+        }
+        var j = jadwalLembaga(l, jd), ubah = Array.isArray(jd[l.id]);
+        out += '<tr><td class="ds-nm text-start"><span>' + esc(l.nama) + '</span></td>' + HR.map(function (g) {
+          var on = j.indexOf(g) >= 0;
+          return '<td><button type="button" class="ds-dy' + (on ? ' on' : '') + '" data-l="' + escA(l.id) + '" data-g="' + g + '" title="' + escA(HARI[g] + ': ' + (on ? 'distribusi' : 'libur')) + '">' + (on ? '<i class="fa-solid fa-check"></i>' : '–') + '</button></td>';
+        }).join('') + '<td class="text-nowrap">' + (ubah ? '<span class="ds-chip ds-c-ubah">khusus</span><button type="button" class="ab-x" data-rj="' + escA(l.id) + '" title="Kembalikan ke bawaan"><i class="fa-solid fa-rotate-left"></i></button>' : '') + '</td></tr>';
+      });
+      $b.find('#dsJadwal').html(out + '</tbody></table></div>');
+    }
+
+    openModal({
+      title: 'Jadwal Hari Distribusi per Lembaga',
+      html: '<p class="text-muted mb-2">Bawaan: semua lembaga <b>Senin–Jumat</b>, kecuali <b>PAUD/KB/TK Senin–Kamis</b> (Jumat libur). ' +
+        'Untuk PAUD/TK yang juga <b>libur hari Kamis</b>, klik kotak <b>Kam</b>-nya. Tanggal merah tidak diatur di sini, tapi langsung di rekap harian.</p>' +
+        '<p class="small text-muted mb-3"><i class="fa-solid fa-circle-info me-1"></i>Jadwal dipakai untuk rekap baru; rekap yang sudah disimpan tidak berubah.</p>' +
+        '<div id="dsJadwal"></div>',
+      submitLabel: 'Simpan Jadwal',
+      onMount: function ($b) {
+        render($b);
+        $b.on('click', '.ds-dy', function () {
+          var id = String($(this).data('l')), g = +$(this).data('g'), l = list.filter(function (x) { return x.id === id; })[0];
+          var j = jadwalLembaga(l, jd).slice(), ix = j.indexOf(g);
+          if (ix >= 0) j.splice(ix, 1); else j.push(g);
+          j.sort();
+          if (j.join() === jadwalBawaan(l.jenis).join()) delete jd[id]; else jd[id] = j;
+          render($b);
+        }).on('click', '[data-rj]', function () { delete jd[String($(this).data('rj'))]; render($b); });
+      },
+      onSubmit: async function () {
+        var draft = clone(distData());
+        draft.jadwal = jd;
+        await saveEnc('distribusi', draft, 'Ubah jadwal distribusi lembaga', 'Rekap distribusi');
+        modal.hide(); refresh();
+      }
+    });
+  }
+
+  /* ---------- Tahap 2: bukti distribusi ---------- */
+
+  function uploadDist(id) {
+    var r = dsById(id);
+    if (!r) return;
+    modalLampiran({
+      title: 'Tahap 2 — Upload Bukti · ' + formatTanggal(r.tanggal, true),
+      intro: 'Unggah foto / scan bukti distribusi (tanda terima, BAST, atau foto serah terima).',
+      ada: r.lampiran || [],
+      dir: DS_DIR + r.id + '/',
+      pesan: 'Bukti distribusi ' + r.tanggal,
+      simpan: async function (baru) {
+        var draft = clone(distData()), rr = draft.rekap.filter(function (x) { return x.id === r.id; })[0];
+        rr.lampiran = (rr.lampiran || []).concat(baru);
+        await saveEnc('distribusi', draft, 'Bukti distribusi ' + r.tanggal, 'Rekap distribusi');
+      }
+    });
+  }
+
+  async function hapusLampiranDist(id, li) {
+    var r = dsById(id), m = r && r.lampiran[li];
+    if (!m || !confirmBox('Hapus bukti "' + m.nama + '"?')) return;
+    busy(true, 'Menghapus lampiran…');
+    try { await hapusFileRepo(m, 'Hapus bukti distribusi ' + r.tanggal); } finally { busy(false); }
+    var draft = clone(distData()), rr = draft.rekap.filter(function (x) { return x.id === id; })[0];
+    rr.lampiran = rr.lampiran.filter(function (x) { return x.path !== m.path; });
+    await saveEnc('distribusi', draft, 'Hapus bukti distribusi ' + r.tanggal, 'Rekap distribusi');
+    refresh();
+  }
+
+  async function hapusDist(id) {
+    var r = dsById(id), lamp = r.lampiran || [];
+    if (!confirmBox('Hapus rekap distribusi ' + formatTanggal(r.tanggal) + (lamp.length ? ' beserta ' + lamp.length + ' file bukti' : '') + '?')) return;
+    busy(true, 'Menghapus lampiran…');
+    try {
+      for (var i = 0; i < lamp.length; i++) await hapusFileRepo(lamp[i], 'Hapus bukti distribusi ' + r.tanggal);
+    } finally { busy(false); }
+    var draft = clone(distData());
+    draft.rekap = draft.rekap.filter(function (x) { return x.id !== id; });
+    await saveEnc('distribusi', draft, 'Hapus rekap distribusi ' + r.tanggal, 'Rekap distribusi');
+    refresh();
+  }
+
+  /* ---------- Excel ---------- */
+
+  function namaSppg() {
+    var p = store.profil && store.profil.data;
+    return (p && (p.nama_lengkap || p.nama_singkat)) || 'SPPG Kemantan Agung';
+  }
+  var DS_STATUS = { kirim: 'Dikirim', jadwal: 'Libur (jadwal)', batal: 'Tidak dikirim' };
+
+  async function eksporDist(r) {
+    var X = await loadXLSX(), h = hitungDist(r);
+    var aoa = [['Rekap Distribusi — ' + namaSppg()], ['Tanggal: ' + formatTanggal(r.tanggal)], []];
+    if (r.libur) aoa.push(['Tidak ada distribusi: ' + r.libur]);
+    else {
+      aoa.push(['No', 'Nama Lembaga', 'Jenis', 'Porsi Kecil', 'Porsi Besar', 'Total PM', 'Normal', 'Selisih', 'Status', 'Keterangan']);
+      r.baris.forEach(function (x, i) {
+        var kirim = x.st === 'kirim', normal = x.st === 'jadwal' ? 0 : x.nk + x.nb;
+        aoa.push([i + 1, x.nama, x.jenis, x.k, x.b, x.k + x.b, normal, kirim || x.st === 'batal' ? x.k + x.b - normal : 0, DS_STATUS[x.st] || x.st, x.ket || '']);
+      });
+      aoa.push([], ['', 'TOTAL (' + h.kirim + ' lembaga)', '', h.k, h.b, h.total, h.normal, h.selisih]);
+    }
+    var ws = X.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = [{ wch: 5 }, { wch: 44 }, { wch: 14 }, { wch: 11 }, { wch: 11 }, { wch: 10 }, { wch: 9 }, { wch: 9 }, { wch: 15 }, { wch: 30 }];
+    var wb = X.utils.book_new();
+    X.utils.book_append_sheet(wb, ws, 'Distribusi');
+    X.writeFile(wb, 'rekap-distribusi-' + r.tanggal + '.xlsx');
+  }
+
+  async function eksporDistBulan(ym) {
+    var list = distData().rekap.filter(function (r) { return r.tanggal.slice(0, 7) === ym; }).sort(function (a, b) { return a.tanggal < b.tanggal ? -1 : 1; });
+    if (!list.length) throw new Error('Belum ada rekap di bulan ini.');
+    var X = await loadXLSX(), wb = X.utils.book_new(), bln = labelBulan(ym);
+
+    // Sheet 1: ringkasan per hari
+    var tot = { k: 0, b: 0, t: 0, n: 0, s: 0 };
+    var a1 = [['Rekap Distribusi Bulanan — ' + namaSppg()], ['Bulan: ' + bln], [],
+      ['Tanggal', 'Hari', 'Status', 'Lembaga Dikirim', 'Porsi Kecil', 'Porsi Besar', 'Total PM', 'Normal', 'Selisih', 'Keterangan', 'Bukti']];
+    list.forEach(function (r) {
+      var d = parseISO(r.tanggal), h = hitungDist(r);
+      if (r.libur) { a1.push([r.tanggal, HARI[d.getDay()], 'Libur', 0, 0, 0, 0, 0, 0, r.libur, '-']); return; }
+      tot.k += h.k; tot.b += h.b; tot.t += h.total; tot.n += h.normal; tot.s += h.selisih;
+      a1.push([r.tanggal, HARI[d.getDay()], 'Distribusi', h.kirim, h.k, h.b, h.total, h.normal, h.selisih,
+        r.baris.filter(dsCatatan).map(function (x) { return x.nama + ': ' + dsRingkasBaris(x) + (x.ket ? ' – ' + x.ket : ''); }).join('; '),
+        (r.lampiran || []).length ? (r.lampiran || []).length + ' file' : 'Belum']);
+    });
+    a1.push([], ['TOTAL', '', list.filter(function (r) { return !r.libur; }).length + ' hari', '', tot.k, tot.b, tot.t, tot.n, tot.s]);
+    var ws1 = X.utils.aoa_to_sheet(a1);
+    ws1['!cols'] = [{ wch: 12 }, { wch: 8 }, { wch: 11 }, { wch: 9 }, { wch: 11 }, { wch: 11 }, { wch: 10 }, { wch: 9 }, { wch: 9 }, { wch: 60 }, { wch: 8 }];
+    X.utils.book_append_sheet(wb, ws1, 'Ringkasan');
+
+    // Sheet 2: per lembaga × tanggal (total PM yang dikirim)
+    var hari = list.filter(function (r) { return !r.libur; }), urut = [], info = {};
+    lembagaDist().forEach(function (l) { urut.push(l.id); info[l.id] = { nama: l.nama, jenis: l.jenis }; });
+    hari.forEach(function (r) { r.baris.forEach(function (x) { if (!info[x.id]) { urut.push(x.id); info[x.id] = { nama: x.nama, jenis: x.jenis }; } }); });
+    var a2 = [['Distribusi per Lembaga (total PM) — ' + bln], ['Keterangan: L = libur sesuai jadwal, X = tidak dikirim'], [],
+      ['No', 'Nama Lembaga', 'Jenis'].concat(hari.map(function (r) { return formatTanggal(r.tanggal, true); })).concat(['Total PM', 'Hari Dikirim'])];
+    urut.forEach(function (id, i) {
+      var sum = 0, n = 0;
+      var sel = hari.map(function (r) {
+        var x = r.baris.filter(function (y) { return y.id === id; })[0];
+        if (!x) return '';
+        if (x.st === 'jadwal') return 'L';
+        if (x.st === 'batal') return 'X';
+        sum += x.k + x.b; n++;
+        return x.k + x.b;
+      });
+      a2.push([i + 1, info[id].nama, info[id].jenis].concat(sel).concat([sum, n]));
+    });
+    a2.push([], ['', 'TOTAL', ''].concat(hari.map(function (r) { return hitungDist(r).total; })).concat([tot.t, '']));
+    var ws2 = X.utils.aoa_to_sheet(a2);
+    ws2['!cols'] = [{ wch: 5 }, { wch: 44 }, { wch: 14 }].concat(hari.map(function () { return { wch: 11 }; })).concat([{ wch: 10 }, { wch: 11 }]);
+    X.utils.book_append_sheet(wb, ws2, 'Per Lembaga');
+
+    X.writeFile(wb, 'rekap-distribusi-' + ym + '.xlsx');
+  }
+
+  /* =====================================================
      Log Pengunjung (superadmin) — GoatCounter
      - index.html memuat script GoatCounter (tanpa cookie, tanpa data pribadi).
      - Statistik dibuka di dashboard GoatCounter.
@@ -3027,6 +3659,7 @@
     { key: 'staff', label: 'Staff', ikon: 'fa-solid fa-user-tie', files: ['staff'], render: renderStaff, superOnly: true },
     { key: 'relawan', label: 'Relawan', ikon: 'fa-solid fa-people-group', files: ['relawan'], render: renderRelawan, superOnly: true },
     { key: 'absen', label: 'Rekap Absen', ikon: 'fa-solid fa-clipboard-user', files: ['absen', 'staff', 'relawan'], render: renderAbsen, superOnly: true },
+    { key: 'distribusi', label: 'Rekap Distribusi', ikon: 'fa-solid fa-truck-fast', files: ['distribusi', 'penerima', 'profil'], render: renderDistribusi, superOnly: true },
     { key: 'penerima', label: 'Sekolah & 3B', ikon: 'fa-solid fa-school', files: ['penerima', 'pic'], render: renderPenerima, superOnly: true },
     { key: 'informasi', label: 'Informasi', ikon: 'fa-solid fa-circle-info', files: ['profil', 'menu'], render: renderInformasi, superOnly: true },
     { key: 'log', label: 'Log Pengunjung', ikon: 'fa-solid fa-chart-line', files: [], render: renderLog, superOnly: true },

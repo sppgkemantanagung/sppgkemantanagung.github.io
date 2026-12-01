@@ -45,6 +45,8 @@ Aturan ini wajib diikuti setiap kali menambah atau mengubah website, supaya kode
     ├── pic.enc.json    # Data PIC sekolah/posyandu, TERENKRIPSI (JANGAN diedit manual)
     ├── absen.enc.json  # Rekap absen relawan, TERENKRIPSI (JANGAN diedit manual)
     ├── absen-lampiran/ # Scan daftar hadir (.bin terenkripsi), dikelola dari admin
+    ├── distribusi.enc.json  # Rekap distribusi harian + jadwal lembaga, TERENKRIPSI (JANGAN diedit manual)
+    ├── distribusi-lampiran/ # Bukti distribusi (.bin terenkripsi), dikelola dari admin
     └── admins.json     # Daftar admin + token terenkripsi (JANGAN diedit manual)
 ```
 
@@ -171,9 +173,15 @@ Aturan menu:
 | Level | Akses |
 |---|---|
 | `admin` | Menu & nilai gizi (dengan asisten: tempel tabel ahli gizi, isi otomatis dari riwayat, pemeriksaan). Daftar menu punya 4 tampilan: Kartu (default), Tabel, Daftar, Kalender — pilihan disimpan di browser. Kartu *Perlu Perhatian* menandai gizi belum lengkap, komponen kosong, lauk berulang ≤7 hari, dan porsi besar < porsi kecil |
-| `superadmin` | Semua: menu, staff, relawan, rekap absen, sekolah & 3B, informasi, log pengunjung, admin |
+| `superadmin` | Semua: menu, staff, relawan, rekap absen, rekap distribusi, sekolah & 3B, informasi, log pengunjung, admin |
 
 **Rekap Absen** (superadmin, biasanya tiap Jumat): peserta = semua relawan + staff yang jabatannya mengandung *Admin* atau *Asisten Lapangan* (`ABSEN_STAFF` di `admin.js`). 1 periode **selalu Senin–Jumat**. Semua otomatis dihitung **hadir**; yang diinput hanya siapa tidak masuk (pilih nama lewat dropdown yang bisa dicari, boleh beberapa sekaligus), hari apa, dan keterangannya (Sakit / Izin / Alpa / Cuti). Hari yang tidak beroperasi ditandai dengan klik nama hari di tabel hasil, dan **penyebabnya wajib diisi** (tanggal merah, karhutla, dll.); hari itu tidak dihitung. Tidak ada kolom catatan. Tahap 1 = simpan rekap di web, tahap 2 = unggah scan daftar hadir (gambar/PDF, maks 15 MB, gambar besar dikecilkan ke 2400 px). Daftar peserta disimpan sebagai salinan per rekap, jadi rekap lama tidak berubah walaupun data relawan berubah (ada tombol *Perbarui daftar peserta*). Rekap dan lampiran **dienkripsi** dengan `dataKey` yang sama dengan PIC, karena repo publik. Tiap rekap bisa diunduh sebagai Excel.
+
+**Rekap Distribusi** (superadmin, harian, biasanya sore): 1 rekap = 1 tanggal. Normalnya **semua** sekolah & 3B menerima porsi kecil/besar sesuai `penerima.json`, jadi rekap langsung terisi otomatis; yang diinput hanya pengecualiannya:
+1. **Hari tanpa distribusi** (tanggal merah, dll.): nyalakan sakelar *tidak ada distribusi sama sekali*, penyebab **wajib** diisi. Tidak perlu bukti.
+2. **Jadwal lembaga** (tombol *Jadwal Lembaga*): bawaan semua Senin–Jumat, **PAUD/KB/TK Senin–Kamis** (Jumat libur). PAUD/TK yang juga libur Kamis cukup dimatikan kotak *Kam*-nya sekali. Lembaga yang libur sesuai jadwal otomatis ditandai *Libur sesuai jadwal* (status `jadwal`), tetapi bisa diklik jika tetap dikirim. Jadwal hanya memengaruhi rekap baru.
+3. **Perubahan harian**: ganti angka porsi (mis. SMA kelas 12 libur → jumlah PM berkurang) atau klik ✓ untuk *tidak dikirim* (status `batal`); keterangan opsional. Jika rekap hari kerja sebelumnya punya perubahan, muncul tombol *Pakai lagi* untuk menyalinnya.
+Total, selisih terhadap normal, dan perubahan dihitung otomatis. Tahap 1 = simpan rekap di web, tahap 2 = unggah bukti distribusi (tanda terima / BAST, gambar/PDF, sama seperti scan absen). Daftar lembaga & porsi normal disimpan sebagai salinan per rekap (ada tombol *Perbarui daftar lembaga* jika data Sekolah & 3B berubah). Panel mengingatkan hari kerja yang belum direkap (45 hari terakhir). Riwayat per bulan; Excel per hari, dan Excel bulanan (sheet *Ringkasan* per hari + *Per Lembaga* × tanggal). Data & lampiran **dienkripsi** dengan `dataKey`.
 
 **Log Pengunjung** (superadmin): statistik lewat **GoatCounter** (akun `sppgkemantanagung`, dashboard https://sppgkemantanagung.goatcounter.com). Script dipasang di `index.html` saja, tanpa cookie dan tanpa data pribadi. Dashboard menampilkan kunjungan per hari/jam, ukuran layar (HP/tablet/komputer), sistem operasi, browser, referrer, dan lokasi. Perangkat yang login admin diberi `localStorage.skipgc = "t"` sehingga tidak dihitung (bisa diubah di tab Log). Halaman `admin.html` tidak memuat GoatCounter.
 
