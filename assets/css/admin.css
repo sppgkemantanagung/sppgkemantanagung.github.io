@@ -427,6 +427,19 @@ tr.imp-sama td { color: var(--bgn-muted); }
 .ab-files li small { color: var(--bgn-muted); }
 .ab-files li.bad { color: var(--bgn-danger); }
 
+/* ---------- Kapasitas penyimpanan lampiran ---------- */
+.stor { background: #fff; border: 1px solid var(--bgn-border); border-radius: 12px; padding: 8px 12px; margin-bottom: 12px; font-size: .85rem; }
+.stor-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; color: var(--bgn-muted); }
+.stor-top b { color: var(--bgn-text); }
+.stor-bar { height: 6px; background: var(--bgn-light); border-radius: 99px; overflow: hidden; margin-top: 6px; }
+.stor-bar span { display: block; height: 100%; background: var(--bgn-success); border-radius: inherit; }
+.stor-warn { border-color: var(--bgn-accent); background: #fffaf0; }
+.stor-warn .stor-bar span { background: var(--bgn-accent); }
+.stor-warn .stor-msg { color: #8a5a00; }
+.stor-danger { border-color: var(--bgn-danger); background: #fff5f5; }
+.stor-danger .stor-bar span { background: var(--bgn-danger); }
+.stor-danger .stor-msg { color: #b02a37; }
+
 /* ---------- Rekap Distribusi ---------- */
 .ds-chip { display: inline-flex; align-items: center; font-size: .72rem; font-weight: 700; padding: 1px 8px; border-radius: 99px; margin-right: 3px; white-space: nowrap; }
 .ds-c-ubah { background: #dfeeff; color: #0b4fae; }

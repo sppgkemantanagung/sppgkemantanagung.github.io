@@ -17,6 +17,8 @@ Aturan ini wajib diikuti setiap kali menambah atau mengubah website, supaya kode
 | Select2 (+ tema bootstrap-5 1.3.0) | 4.1.0-rc.0 | Dropdown nama yang bisa dicari di Rekap Absen (hanya `admin.html`) |
 | GoatCounter (`gc.zgo.at/count.js`) | – | Statistik pengunjung tanpa cookie (hanya `index.html`) |
 | qrcode-generator | 1.4.4 | QR code pada tombol *Download Label QR* (dimuat hanya saat tombol diklik) |
+| pdf.js + jsPDF | 3.11.174 / 2.5.1 | Kompres PDF lampiran sebelum diunggah (hanya `admin.html`, dimuat saat dibutuhkan) |
+| JSZip | 3.10.1 | Tombol *Unduh Semua (ZIP)* di Rekap Absen & Distribusi (hanya `admin.html`, dimuat saat dibutuhkan) |
 - Library baru boleh ditambah asal berbasis CDN dan tidak butuh build. Catat di tabel di atas.
 
 ## 2. Struktur folder
@@ -182,6 +184,11 @@ Aturan menu:
 2. **Jadwal lembaga** (tombol *Jadwal Lembaga*): bawaan semua Senin–Jumat, **PAUD/KB/TK Senin–Kamis** (Jumat libur). PAUD/TK yang juga libur Kamis cukup dimatikan kotak *Kam*-nya sekali. Lembaga yang libur sesuai jadwal otomatis ditandai *Libur sesuai jadwal* (status `jadwal`), tetapi bisa diklik jika tetap dikirim. Jadwal hanya memengaruhi rekap baru.
 3. **Perubahan harian**: ganti angka porsi (mis. SMA kelas 12 libur → jumlah PM berkurang) atau klik ✓ untuk *tidak dikirim* (status `batal`); keterangan opsional. Jika rekap hari kerja sebelumnya punya perubahan, muncul tombol *Pakai lagi* untuk menyalinnya.
 Total, selisih terhadap normal, dan perubahan dihitung otomatis. Tahap 1 = simpan rekap di web, tahap 2 = unggah bukti distribusi (tanda terima / BAST, gambar/PDF, sama seperti scan absen). Daftar lembaga & porsi normal disimpan sebagai salinan per rekap (ada tombol *Perbarui daftar lembaga* jika data Sekolah & 3B berubah). Panel mengingatkan hari kerja yang belum direkap (45 hari terakhir). Riwayat per bulan; Excel per hari, dan Excel bulanan (sheet *Ringkasan* per hari + *Per Lembaga* × tanggal). Data & lampiran **dienkripsi** dengan `dataKey`.
+
+**Lampiran (absen & distribusi)** — aturan bersama:
+- **Kompres otomatis** (dicentang bawaan di jendela upload): gambar dikecilkan ke 2000 px; PDF tiap halamannya digambar ulang jadi JPEG ±170 dpi lalu disatukan lagi (pdf.js + jsPDF). PDF scan 20–30 MB biasanya jadi 1–3 MB. Teks di PDF jadi tidak bisa di-copy. Jika hasilnya tidak lebih kecil, file asli dipakai. File asli boleh sampai 300 MB jika dikompres; hasil akhir maksimal **50 MB** (batas aman GitHub API).
+- **Kapasitas**: situs GitHub Pages maksimal ±1 GB. Bar *Penyimpanan lampiran* tampil di tab Rekap Absen, Rekap Distribusi, dan jendela upload. Isinya total lampiran absen + distribusi. Kuning mulai 70%, merah mulai 90%; upload ditolak jika melewati batas.
+- **Unduh Semua (ZIP)** di header *Riwayat Rekap*: satu klik mengunduh semua Excel rekap + semua lampiran yang sudah didekripsi, untuk dipindah manual ke Google Drive. Distribusi per bulan (`2026-12/Rekap Distribusi 2026-12.xlsx`, `2026-12/2026-12-01 - nama.pdf`); absen per periode. File yang gagal diambil dicatat di `GAGAL DIUNDUH.txt` di dalam ZIP. Setelah dipindah, lampiran lama boleh dihapus (tombol ×) agar kapasitas kembali lega.
 
 **Log Pengunjung** (superadmin): statistik lewat **GoatCounter** (akun `sppgkemantanagung`, dashboard https://sppgkemantanagung.goatcounter.com). Script dipasang di `index.html` saja, tanpa cookie dan tanpa data pribadi. Dashboard menampilkan kunjungan per hari/jam, ukuran layar (HP/tablet/komputer), sistem operasi, browser, referrer, dan lokasi. Perangkat yang login admin diberi `localStorage.skipgc = "t"` sehingga tidak dihitung (bisa diubah di tab Log). Halaman `admin.html` tidak memuat GoatCounter.
 

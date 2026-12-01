@@ -1649,6 +1649,20 @@
 
   var XLSX_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
 
+  // Muat library CDN sekali saja (hanya saat dibutuhkan).
+  var muatan = {};
+  function loadScript(url, global, label) {
+    if (window[global]) return Promise.resolve(window[global]);
+    if (muatan[url]) return muatan[url];
+    return (muatan[url] = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = url;
+      s.onload = function () { resolve(window[global]); };
+      s.onerror = function () { delete muatan[url]; reject(new Error('Gagal memuat modul ' + label + '. Periksa koneksi internet.')); };
+      document.head.appendChild(s);
+    }));
+  }
+
   function loadXLSX() {
     if (window.XLSX) return Promise.resolve(window.XLSX);
     busy(true, 'Memuat modul Excel…');
@@ -2478,15 +2492,17 @@
       }).join('') + '</tbody></table></div>'
       : '<div class="text-center text-muted p-4"><i class="fa-regular fa-folder-open fa-2x mb-2 d-block"></i>Belum ada rekap absen.</div>';
 
-    $c.html(head +
+    $c.html(head + kapasitasHtml() +
       '<div class="row g-3 mb-3"><div class="col-lg-7">' + kartuTahap + '</div><div class="col-lg-5">' + kartuRingkas + '</div></div>' +
-      '<div class="card"><div class="card-header fw-bold"><i class="fa-solid fa-clock-rotate-left me-2 text-primary"></i>Riwayat Rekap</div>' + riwayat + '</div>');
+      '<div class="card"><div class="card-header d-flex flex-wrap align-items-center gap-2"><span class="fw-bold me-auto"><i class="fa-solid fa-clock-rotate-left me-2 text-primary"></i>Riwayat Rekap</span>' +
+      '<button class="btn btn-sm btn-outline-primary" data-ab="zip"' + (list.length ? '' : ' disabled') + ' title="Semua rekap + scan, untuk dipindah ke Google Drive"><i class="fa-solid fa-file-zipper me-1"></i>Unduh Semua (ZIP)</button></div>' + riwayat + '</div>');
 
     $c.on('click', '[data-ab]', run(async function () {
       var act = $(this).data('ab'), id = $(this).data('id'), li = +$(this).data('li');
       var r = id ? rekapById(id) : null;
       if (act === 'baru') return bukaRekap(null);
       if (act === 'lain') return bukaRekap(null, true);
+      if (act === 'zip') return unduhZip('absen');
       if (!r) return;
       if (act === 'edit') return bukaRekap(r.id);
       if (act === 'upload') return bukaUpload(r.id);
@@ -2822,13 +2838,92 @@
     return '';
   }
 
-  // Gambar besar dikecilkan (maks 2400 px) agar tetap terbaca tapi ringan; PDF apa adanya.
-  async function siapkanLampiran(f) {
-    if (jenisLampiran(f) === 'gambar' && f.size > 1.5 * 1048576 && f.type !== 'image/gif') {
-      var url = await resizeImage(f, 2400);
-      return { bytes: b64ToBytes(url.split(',')[1]), tipe: 'image/jpeg', nama: f.name.replace(/\.[^.]+$/, '') + '.jpg' };
+  /* ---------- Kompres lampiran ----------
+     - Gambar: dikecilkan ke sisi terpanjang 2000 px, JPEG 0.8.
+     - PDF: tiap halaman digambar ulang jadi JPEG (±170 dpi) lalu disatukan lagi
+       jadi PDF (pdf.js + jsPDF). Cocok untuk hasil scan; teks jadi tidak bisa
+       di-copy. Jika hasilnya tidak lebih kecil, file asli yang dipakai. */
+  var PDFJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+  var PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  var JSPDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+  var JSZIP_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+  var KOMPRES_MIN = 700 * 1024;          // file lebih kecil dari ini tidak dikompres
+  var KOMPRES_MAX_INPUT = 300 * 1048576; // file asli maksimal (sebelum dikompres)
+  var PDF_PX = 2000, PDF_JPG = 0.7;
+
+  async function kompresPdf(bytes, progres) {
+    var pdfjs = await loadScript(PDFJS_URL, 'pdfjsLib', 'PDF');
+    pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+    var jsp = await loadScript(JSPDF_URL, 'jspdf', 'PDF');
+    var pdf = await pdfjs.getDocument({ data: bytes.slice() }).promise, doc = null;
+    for (var p = 1; p <= pdf.numPages; p++) {
+      if (progres) progres(p, pdf.numPages);
+      var page = await pdf.getPage(p), vp1 = page.getViewport({ scale: 1 });
+      var vp = page.getViewport({ scale: Math.min(3, PDF_PX / Math.max(vp1.width, vp1.height)) });
+      var c = document.createElement('canvas'), ctx = c.getContext('2d');
+      c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      var jpg = c.toDataURL('image/jpeg', PDF_JPG), w = vp1.width, h = vp1.height, o = w > h ? 'l' : 'p';
+      if (!doc) doc = new jsp.jsPDF({ orientation: o, unit: 'pt', format: [w, h], compress: true });
+      else doc.addPage([w, h], o);
+      doc.addImage(jpg, 'JPEG', 0, 0, w, h, undefined, 'FAST');
+      page.cleanup(); c.width = c.height = 0;
     }
-    return { bytes: new Uint8Array(await f.arrayBuffer()), tipe: f.type || 'application/pdf', nama: f.name };
+    await pdf.destroy();
+    return new Uint8Array(doc.output('arraybuffer'));
+  }
+
+  // Siapkan file untuk diunggah. kompres = true → gambar & PDF dikecilkan.
+  async function siapkanLampiran(f, kompres, progres) {
+    var j = jenisLampiran(f), asli = new Uint8Array(await f.arrayBuffer());
+    var out = { bytes: asli, tipe: f.type || 'application/pdf', nama: f.name, asli: asli.length };
+    if (j === 'gambar' && f.type !== 'image/gif' && (f.size > (kompres ? KOMPRES_MIN : 1.5 * 1048576))) {
+      var url = await resizeImage(f, kompres ? 2000 : 2400);
+      var b = b64ToBytes(url.split(',')[1]);
+      if (b.length < asli.length) { out.bytes = b; out.tipe = 'image/jpeg'; out.nama = f.name.replace(/\.[^.]+$/, '') + '.jpg'; }
+    } else if (j === 'pdf' && kompres && f.size > KOMPRES_MIN) {
+      try {
+        var k = await kompresPdf(asli, progres);
+        if (k.length < asli.length * 0.9) { out.bytes = k; out.tipe = 'application/pdf'; }
+      } catch (e) {
+        if (asli.length > MAX_LAMPIRAN) throw new Error(f.name + ': gagal dikompres (' + e.message + ').');
+        // PDF kecil yang gagal dikompres (mis. terkunci password) diunggah apa adanya
+      }
+    }
+    return out;
+  }
+
+  /* ---------- Kapasitas penyimpanan ----------
+     Situs GitHub Pages maksimal ±1 GB. Hampir seluruh isi repo adalah lampiran
+     terenkripsi, jadi kapasitas dihitung dari total lampiran absen + distribusi
+     yang masih tersimpan. Menghapus lampiran (setelah dipindah ke Drive)
+     mengosongkan kapasitas ini. */
+  var BATAS_SITUS = 1024 * 1048576, CADANGAN_SITUS = 5 * 1048576;
+
+  function semuaLampiran() {
+    var out = [];
+    [['absen', 'rekap'], ['distribusi', 'rekap']].forEach(function (k) {
+      var p = store[k[0]] && store[k[0]].plain;
+      ((p && p[k[1]]) || []).forEach(function (r) { (r.lampiran || []).forEach(function (m) { out.push(m); }); });
+    });
+    return out;
+  }
+  function kapasitas() {
+    var pakai = semuaLampiran().reduce(function (s, m) { return s + (m.ukuran || 0) + 28; }, 0) + CADANGAN_SITUS;
+    return { pakai: pakai, batas: BATAS_SITUS, persen: Math.min(100, pakai / BATAS_SITUS * 100) };
+  }
+  // Kartu kapasitas: selalu tampil ringkas; jadi peringatan mulai 70%.
+  function kapasitasHtml() {
+    var k = kapasitas(), lvl = k.persen >= 90 ? 'danger' : k.persen >= 70 ? 'warn' : 'ok';
+    return '<div class="stor stor-' + lvl + '"><div class="stor-top"><span><i class="fa-solid fa-hard-drive me-1"></i>Penyimpanan lampiran: <b>' + ukuranFile(k.pakai) + '</b> dari ' + ukuranFile(k.batas) +
+      ' (' + formatAngka(k.persen, true) + '%)</span>' +
+      (lvl === 'ok' ? '' : '<b class="stor-msg">' + (lvl === 'danger' ? 'Hampir penuh! ' : 'Mulai penuh. ') + 'Unduh semua (ZIP), pindahkan ke Google Drive, lalu hapus lampiran lama.</b>') +
+      '</div><div class="stor-bar"><span style="width:' + k.persen.toFixed(1) + '%"></span></div></div>';
+  }
+  function cekKapasitas(tambah) {
+    var k = kapasitas();
+    if (k.pakai + tambah > k.batas) throw new Error('Penyimpanan penuh (' + ukuranFile(k.pakai) + ' dari ' + ukuranFile(k.batas) + '). Unduh semua lampiran (ZIP), pindahkan ke Google Drive, lalu hapus lampiran lama dulu.');
   }
 
   function bukaUpload(id) {
@@ -2856,19 +2951,26 @@
       title: o.title,
       html: '<p class="text-muted mb-3">' + o.intro + ' Bisa <b>gambar (JPG/PNG)</b> atau <b>PDF</b>, boleh beberapa file sekaligus (maks ' + MAX_LAMPIRAN_TXT + ' per file). ' +
         'File <b>dienkripsi</b> sebelum diunggah, hanya bisa dibuka lewat admin panel.</p>' +
+        kapasitasHtml() +
         (lamp.length ? '<div class="small mb-2"><b>Sudah terlampir:</b> ' + lamp.map(function (m) { return esc(m.nama); }).join(', ') + '</div>' : '') +
         '<label class="ab-drop" for="abFile"><i class="fa-solid fa-cloud-arrow-up"></i><b>Pilih file</b><span>atau seret file ke sini</span>' +
         '<input type="file" id="abFile" multiple accept="image/*,application/pdf,.pdf"></label>' +
+        '<div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="abKompres" checked>' +
+        '<label class="form-check-label" for="abKompres"><b>Kompres otomatis</b> <span class="text-muted small">(disarankan — PDF scan 20 MB biasanya jadi 1–3 MB, tetap jelas dibaca)</span></label></div>' +
         '<ul class="ab-files" id="abFiles"></ul>',
       submitLabel: 'Unggah',
       submitIcon: 'fa-cloud-arrow-up',
       onMount: function ($b) {
-        $b.on('change', '#abFile', function () {
-          $b.find('#abFiles').html(Array.prototype.map.call(this.files, function (f) {
-            var j = jenisLampiran(f), salah = !j ? 'Bukan gambar/PDF' : f.size > MAX_LAMPIRAN && j === 'pdf' ? 'Terlalu besar' : '';
-            return '<li class="' + (salah ? 'bad' : '') + '"><i class="fa-regular ' + (j === 'pdf' ? 'fa-file-pdf' : 'fa-file-image') + '"></i><span>' + esc(f.name) + '</span><small>' + ukuranFile(f.size) + (salah ? ' · ' + salah : '') + '</small></li>';
+        function daftar() {
+          var kp = $b.find('#abKompres').prop('checked'), files = $b.find('#abFile')[0].files || [];
+          $b.find('#abFiles').html(Array.prototype.map.call(files, function (f) {
+            var j = jenisLampiran(f), batas = kp ? KOMPRES_MAX_INPUT : MAX_LAMPIRAN;
+            var salah = !j ? 'Bukan gambar/PDF' : j === 'pdf' && f.size > batas ? 'Terlalu besar (maks ' + ukuranFile(batas) + ')' : '';
+            var info = !salah && kp && f.size > KOMPRES_MIN ? ' · akan dikompres' : '';
+            return '<li class="' + (salah ? 'bad' : '') + '"><i class="fa-regular ' + (j === 'pdf' ? 'fa-file-pdf' : 'fa-file-image') + '"></i><span>' + esc(f.name) + '</span><small>' + ukuranFile(f.size) + (salah ? ' · ' + salah : info) + '</small></li>';
           }).join(''));
-        });
+        }
+        $b.on('change', '#abFile, #abKompres', daftar);
         var $d = $b.find('.ab-drop');
         $d.on('dragover', function (e) { e.preventDefault(); $d.addClass('over'); })
           .on('dragleave drop', function () { $d.removeClass('over'); })
@@ -2880,18 +2982,22 @@
           });
       },
       onSubmit: async function () {
-        var files = Array.prototype.slice.call($('#abFile')[0].files || []);
+        var files = Array.prototype.slice.call($('#abFile')[0].files || []), kp = $('#abKompres').prop('checked');
         if (!files.length) throw new Error('Pilih file scan dulu.');
         files.forEach(function (f) {
           if (!jenisLampiran(f)) throw new Error(f.name + ': hanya gambar atau PDF.');
-          if (jenisLampiran(f) === 'pdf' && f.size > MAX_LAMPIRAN) throw new Error(f.name + ': lebih dari ' + MAX_LAMPIRAN_TXT + '.');
+          if (jenisLampiran(f) === 'pdf' && f.size > (kp ? KOMPRES_MAX_INPUT : MAX_LAMPIRAN)) throw new Error(f.name + ': lebih dari ' + ukuranFile(kp ? KOMPRES_MAX_INPUT : MAX_LAMPIRAN) + '.');
         });
-        var baru = [], gagal = null;
+        var baru = [], gagal = null, asli = 0, jadi = 0;
         try {
           for (var i = 0; i < files.length; i++) {
-            busy(true, 'Mengunggah ' + (i + 1) + ' dari ' + files.length + '…');
-            var s = await siapkanLampiran(files[i]);
-            if (s.bytes.length > MAX_LAMPIRAN) throw new Error(files[i].name + ': lebih dari ' + MAX_LAMPIRAN_TXT + '.');
+            var ke = files.length > 1 ? ' (' + (i + 1) + '/' + files.length + ')' : '';
+            busy(true, (kp ? 'Mengompres' : 'Menyiapkan') + ' ' + files[i].name + ke + '…');
+            var s = await siapkanLampiran(files[i], kp, function (p, n) { busy(true, 'Mengompres ' + files[i].name + ke + ' — halaman ' + p + ' dari ' + n + '…'); });
+            if (s.bytes.length > MAX_LAMPIRAN) throw new Error(files[i].name + ': masih ' + ukuranFile(s.bytes.length) + ' (maks ' + MAX_LAMPIRAN_TXT + ').' + (kp ? '' : ' Coba nyalakan Kompres otomatis.'));
+            cekKapasitas(s.bytes.length);
+            busy(true, 'Mengunggah ' + files[i].name + ke + ' · ' + ukuranFile(s.bytes.length) + '…');
+            asli += s.asli; jadi += s.bytes.length;
             var path = o.dir + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '.bin';
             var res = await gh('PUT', path, {
               message: o.pesan + ' — oleh ' + session.nama,
@@ -2905,6 +3011,7 @@
         if (baru.length) await o.simpan(baru);
         if (gagal) { if (baru.length) refresh(); throw new Error((baru.length ? baru.length + ' file berhasil, sisanya gagal: ' : '') + gagal.message); }
         modal.hide(); refresh();
+        if (jadi < asli) toast(baru.length + ' file terunggah. Ukuran ' + ukuranFile(asli) + ' → ' + ukuranFile(jadi) + ' (hemat ' + Math.round((1 - jadi / asli) * 100) + '%).');
       }
     });
   }
@@ -2960,7 +3067,7 @@
     refresh();
   }
 
-  async function eksporAbsen(r) {
+  async function eksporAbsen(r, bukuSaja) {
     var X = await loadXLSX(), h = hitungRekap(r), nh = r.hari.length;
     var nama = (store.profil && store.profil.data && store.profil.data.nama) || 'SPPG Kemantan Agung';
     var lb = liburRekap(r), semua = rentangTgl(r.mulai, r.selesai);
@@ -2990,6 +3097,7 @@
     ws['!cols'] = [{ wch: 5 }, { wch: 30 }, { wch: 18 }].concat(semua.map(function () { return { wch: 11 }; })).concat([{ wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 9 }]);
     var wb = X.utils.book_new();
     X.utils.book_append_sheet(wb, ws, 'Rekap Absen');
+    if (bukuSaja) return wb;
     X.writeFile(wb, 'rekap-absen-' + r.mulai + '_' + r.selesai + '.xlsx');
   }
 
@@ -3186,12 +3294,13 @@
       '<th class="text-end text-nowrap">' + formatAngka(tb.total) + ' ' + dsSelisih(tb.selisih) + '</th><th colspan="3"></th></tr></tfoot></table></div>'
       : '<div class="text-center text-muted p-4"><i class="fa-regular fa-folder-open fa-2x mb-2 d-block"></i>Belum ada rekap distribusi di bulan ini.</div>';
 
-    $c.html(head + pengingat +
+    $c.html(head + kapasitasHtml() + pengingat +
       '<div class="row g-3 mb-3"><div class="col-lg-7">' + kartuTahap + '</div><div class="col-lg-5">' + kartuRingkas + '</div></div>' +
       '<div class="card"><div class="card-header d-flex flex-wrap align-items-center gap-2"><span class="fw-bold me-auto"><i class="fa-solid fa-clock-rotate-left me-2 text-primary"></i>Riwayat Rekap</span>' +
       '<div class="btn-group btn-group-sm"><button class="btn btn-light" data-ds="bln" data-n="-1" title="Bulan sebelumnya"><i class="fa-solid fa-chevron-left"></i></button>' +
       '<span class="btn btn-light disabled ds-bulan">' + esc(labelBulan(dsBulan)) + '</span>' +
       '<button class="btn btn-light" data-ds="bln" data-n="1" title="Bulan berikutnya"><i class="fa-solid fa-chevron-right"></i></button></div>' +
+      '<button class="btn btn-sm btn-outline-primary" data-ds="zip"' + (data.rekap.length ? '' : ' disabled') + ' title="Semua rekap + bukti, untuk dipindah ke Google Drive"><i class="fa-solid fa-file-zipper me-1"></i>Unduh Semua (ZIP)</button>' +
       '<button class="btn btn-sm btn-outline-success" data-ds="xlsbln"' + (rb.length ? '' : ' disabled') + '><i class="fa-solid fa-file-excel me-1"></i>Excel Bulan Ini</button></div>' + riwayat + '</div>');
 
     $c.on('click', '[data-ds]', run(async function () {
@@ -3201,6 +3310,7 @@
       if (act === 'jadwal') return bukaJadwal();
       if (act === 'bln') { dsBulan = geserBulan(dsBulan, +$(this).data('n')); return refresh(); }
       if (act === 'xlsbln') return eksporDistBulan(dsBulan);
+      if (act === 'zip') return unduhZip('distribusi');
       var r = id ? dsById(id) : null;
       if (!r) return;
       if (act === 'upload') return uploadDist(r.id);
@@ -3544,7 +3654,7 @@
   }
   var DS_STATUS = { kirim: 'Dikirim', jadwal: 'Libur (jadwal)', batal: 'Tidak dikirim' };
 
-  async function eksporDist(r) {
+  async function eksporDist(r, bukuSaja) {
     var X = await loadXLSX(), h = hitungDist(r);
     var aoa = [['Rekap Distribusi — ' + namaSppg()], ['Tanggal: ' + formatTanggal(r.tanggal)], []];
     if (r.libur) aoa.push(['Tidak ada distribusi: ' + r.libur]);
@@ -3560,10 +3670,11 @@
     ws['!cols'] = [{ wch: 5 }, { wch: 44 }, { wch: 14 }, { wch: 11 }, { wch: 11 }, { wch: 10 }, { wch: 9 }, { wch: 9 }, { wch: 15 }, { wch: 30 }];
     var wb = X.utils.book_new();
     X.utils.book_append_sheet(wb, ws, 'Distribusi');
+    if (bukuSaja) return wb;
     X.writeFile(wb, 'rekap-distribusi-' + r.tanggal + '.xlsx');
   }
 
-  async function eksporDistBulan(ym) {
+  async function eksporDistBulan(ym, bukuSaja) {
     var list = distData().rekap.filter(function (r) { return r.tanggal.slice(0, 7) === ym; }).sort(function (a, b) { return a.tanggal < b.tanggal ? -1 : 1; });
     if (!list.length) throw new Error('Belum ada rekap di bulan ini.');
     var X = await loadXLSX(), wb = X.utils.book_new(), bln = labelBulan(ym);
@@ -3608,7 +3719,65 @@
     ws2['!cols'] = [{ wch: 5 }, { wch: 44 }, { wch: 14 }].concat(hari.map(function () { return { wch: 11 }; })).concat([{ wch: 10 }, { wch: 11 }]);
     X.utils.book_append_sheet(wb, ws2, 'Per Lembaga');
 
+    if (bukuSaja) return wb;
     X.writeFile(wb, 'rekap-distribusi-' + ym + '.xlsx');
+  }
+
+  /* ---------- Unduh semua (ZIP) — arsip untuk dipindah ke Google Drive ----------
+     Isi ZIP: Excel rekap + semua lampiran yang sudah didekripsi (bisa langsung dibuka).
+     Distribusi: per bulan → "2026-12/Rekap Distribusi 2026-12.xlsx" + "2026-12/2026-12-01 - bast.pdf"
+     Absen: per periode → "2026-11-30 sd 2026-12-04/Rekap Absen ….xlsx" + scan. */
+
+  function namaAman(s) { return String(s || 'file').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 120) || 'file'; }
+
+  async function unduhZip(jenis) {
+    var dist = jenis === 'distribusi';
+    var list = (dist ? distData() : absenData()).rekap.slice().sort(function (a, b) {
+      var x = dist ? a.tanggal : a.mulai, y = dist ? b.tanggal : b.mulai; return x < y ? -1 : 1;
+    });
+    if (!list.length) throw new Error('Belum ada rekap untuk diunduh.');
+    var X = await loadXLSX();
+    busy(true, 'Memuat modul ZIP…');
+    var JSZip;
+    try { JSZip = await loadScript(JSZIP_URL, 'JSZip', 'ZIP'); } finally { busy(false); }
+
+    var zip = new JSZip(), dipakai = {}, gagal = [], tugas = [];
+    function xbuf(wb) { return X.write(wb, { type: 'array', bookType: 'xlsx' }); }
+    function unik(path) {
+      var p = path, n = 2, dot = path.lastIndexOf('.');
+      while (dipakai[p.toLowerCase()]) p = (dot > 0 ? path.slice(0, dot) + ' (' + n + ')' + path.slice(dot) : path + ' (' + n + ')'), n++;
+      dipakai[p.toLowerCase()] = true;
+      return p;
+    }
+    try {
+      busy(true, 'Menyusun Excel rekap…');
+      if (dist) {
+        var bulan = [];
+        list.forEach(function (r) { var b = r.tanggal.slice(0, 7); if (bulan.indexOf(b) < 0) bulan.push(b); });
+        for (var i = 0; i < bulan.length; i++) zip.file(unik(bulan[i] + '/Rekap Distribusi ' + bulan[i] + '.xlsx'), xbuf(await eksporDistBulan(bulan[i], true)));
+        list.forEach(function (r) {
+          (r.lampiran || []).forEach(function (m) { tugas.push({ path: r.tanggal.slice(0, 7) + '/' + r.tanggal + ' - ' + namaAman(m.nama), m: m }); });
+        });
+      } else {
+        for (var j = 0; j < list.length; j++) {
+          var r = list[j], f = r.mulai + ' sd ' + r.selesai;
+          zip.file(unik(f + '/Rekap Absen ' + f + '.xlsx'), xbuf(await eksporAbsen(r, true)));
+          (r.lampiran || []).forEach(function (m) { tugas.push({ path: f + '/' + namaAman(m.nama), m: m }); });
+        }
+      }
+      for (var k = 0; k < tugas.length; k++) {
+        busy(true, 'Mengambil lampiran ' + (k + 1) + ' dari ' + tugas.length + '…');
+        try { zip.file(unik(tugas[k].path), await decryptBytes(await ghRaw(tugas[k].m.path))); }
+        catch (e) { gagal.push(tugas[k].path + ' — ' + e.message); }
+      }
+      if (gagal.length) zip.file('GAGAL DIUNDUH.txt', 'File berikut gagal diambil, unduh manual dari admin panel:\r\n\r\n' + gagal.join('\r\n'));
+      var blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' }, function (m) { busy(true, 'Membuat ZIP… ' + Math.round(m.percent) + '%'); });
+      var url = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = url; a.download = 'Arsip Rekap ' + (dist ? 'Distribusi' : 'Absen') + ' ' + todayISO() + '.zip';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
+    } finally { busy(false); }
+    toast('ZIP terunduh: ' + list.length + ' rekap, ' + (tugas.length - gagal.length) + ' lampiran (' + ukuranFile(blob.size) + ').' + (gagal.length ? ' ' + gagal.length + ' file gagal, lihat "GAGAL DIUNDUH.txt".' : ''), gagal.length ? 'error' : undefined);
   }
 
   /* =====================================================
@@ -3659,8 +3828,8 @@
     { key: 'menu', label: 'Menu & Gizi', ikon: 'fa-solid fa-bowl-food', files: ['menu'], render: renderMenu },
     { key: 'staff', label: 'Staff', ikon: 'fa-solid fa-user-tie', files: ['staff'], render: renderStaff, superOnly: true },
     { key: 'relawan', label: 'Relawan', ikon: 'fa-solid fa-people-group', files: ['relawan'], render: renderRelawan, superOnly: true },
-    { key: 'absen', label: 'Rekap Absen', ikon: 'fa-solid fa-clipboard-user', files: ['absen', 'staff', 'relawan'], render: renderAbsen, superOnly: true },
-    { key: 'distribusi', label: 'Rekap Distribusi', ikon: 'fa-solid fa-truck-fast', files: ['distribusi', 'penerima', 'profil'], render: renderDistribusi, superOnly: true },
+    { key: 'absen', label: 'Rekap Absen', ikon: 'fa-solid fa-clipboard-user', files: ['absen', 'staff', 'relawan', 'distribusi'], render: renderAbsen, superOnly: true },
+    { key: 'distribusi', label: 'Rekap Distribusi', ikon: 'fa-solid fa-truck-fast', files: ['distribusi', 'penerima', 'profil', 'absen'], render: renderDistribusi, superOnly: true },
     { key: 'penerima', label: 'Sekolah & 3B', ikon: 'fa-solid fa-school', files: ['penerima', 'pic'], render: renderPenerima, superOnly: true },
     { key: 'informasi', label: 'Informasi', ikon: 'fa-solid fa-circle-info', files: ['profil', 'menu'], render: renderInformasi, superOnly: true },
     { key: 'log', label: 'Log Pengunjung', ikon: 'fa-solid fa-chart-line', files: [], render: renderLog, superOnly: true },
