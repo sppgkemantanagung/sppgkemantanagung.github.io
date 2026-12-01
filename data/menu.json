@@ -94,6 +94,57 @@
   ],
   "daftar_menu": [
     {
+      "tanggal": "2026-12-02",
+      "menu": [
+        "Nasi Putih",
+        "Ayam Lada Hitam Sambal Merah",
+        "Kacang Tanah Goreng",
+        "Tumis Bunga Kol & Wortel",
+        "Pisang"
+      ],
+      "komponen": {
+        "karbohidrat": {
+          "nama": "Nasi Putih",
+          "bahan": "Nasi Putih"
+        },
+        "protein_hewani": {
+          "nama": "Ayam Lada Hitam Sambal Merah",
+          "bahan": "Ayam"
+        },
+        "protein_nabati": {
+          "nama": "Kacang Tanah Goreng",
+          "bahan": "Kacang Tanah"
+        },
+        "sayur": {
+          "nama": "Tumis Bunga Kol & Wortel",
+          "bahan": "Bunga Kol & Wortel"
+        },
+        "buah": {
+          "nama": "Pisang",
+          "bahan": "Pisang"
+        }
+      },
+      "pelengkap": [],
+      "komposisi": "Nasi Putih + Ayam + Kacang Tanah + Bunga Kol & Wortel + Pisang",
+      "gizi": {
+        "porsi_kecil": {
+          "kalori": 601.9,
+          "protein": 18.1,
+          "lemak": 40.5,
+          "karbohidrat": 44.8,
+          "serat": 3.5
+        },
+        "porsi_besar": {
+          "kalori": 752.2,
+          "protein": 26,
+          "lemak": 46.8,
+          "karbohidrat": 59.9,
+          "serat": 4.1
+        }
+      },
+      "catatan": ""
+    },
+    {
       "tanggal": "2026-12-01",
       "menu": [
         "Nasi Putih",
