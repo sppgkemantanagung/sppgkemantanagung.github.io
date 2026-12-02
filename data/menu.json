@@ -94,6 +94,57 @@
   ],
   "daftar_menu": [
     {
+      "tanggal": "2026-12-03",
+      "menu": [
+        "Nasi Putih",
+        "Ikan Lele Goreng Sambal Lamongan",
+        "Tahu Lada Hitam",
+        "Tumis Kol Buncis",
+        "Salak"
+      ],
+      "komponen": {
+        "karbohidrat": {
+          "nama": "Nasi Putih",
+          "bahan": "Nasi Putih"
+        },
+        "protein_hewani": {
+          "nama": "Ikan Lele Goreng Sambal Lamongan",
+          "bahan": "Ikan Lele"
+        },
+        "protein_nabati": {
+          "nama": "Tahu Lada Hitam",
+          "bahan": "Tahu"
+        },
+        "sayur": {
+          "nama": "Tumis Kol Buncis",
+          "bahan": "Kol Buncis"
+        },
+        "buah": {
+          "nama": "Salak",
+          "bahan": "Salak"
+        }
+      },
+      "pelengkap": [],
+      "komposisi": "Nasi Putih + Ikan Lele + Tahu + Kol Buncis + Salak",
+      "gizi": {
+        "porsi_kecil": {
+          "kalori": 453.8,
+          "protein": 14.3,
+          "lemak": 25.9,
+          "karbohidrat": 43.8,
+          "serat": 3.2
+        },
+        "porsi_besar": {
+          "kalori": 535.5,
+          "protein": 19.1,
+          "lemak": 26.1,
+          "karbohidrat": 58.1,
+          "serat": 3.4
+        }
+      },
+      "catatan": ""
+    },
+    {
       "tanggal": "2026-12-02",
       "menu": [
         "Nasi Putih",
