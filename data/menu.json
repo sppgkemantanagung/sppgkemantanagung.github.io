@@ -94,6 +94,60 @@
   ],
   "daftar_menu": [
     {
+      "tanggal": "2026-12-04",
+      "menu": [
+        "Roti Burger",
+        "Chicken Katsu",
+        "Edamame Rebus",
+        "Kacang Hijau Goreng Tepung",
+        "Buah Naga",
+        "Saos Sachet"
+      ],
+      "komponen": {
+        "karbohidrat": {
+          "nama": "Roti Burger",
+          "bahan": "Roti"
+        },
+        "protein_hewani": {
+          "nama": "Chicken Katsu",
+          "bahan": "Ayam"
+        },
+        "protein_nabati": {
+          "nama": "Edamame Rebus",
+          "bahan": "Edamame"
+        },
+        "sayur": {
+          "nama": "Kacang Hijau Goreng Tepung",
+          "bahan": "Kacang Hijau"
+        },
+        "buah": {
+          "nama": "Buah Naga",
+          "bahan": "Buah Naga"
+        }
+      },
+      "pelengkap": [
+        "Saos Sachet"
+      ],
+      "komposisi": "Roti + Ayam + Edamame + Kacang Hijau + Buah Naga",
+      "gizi": {
+        "porsi_kecil": {
+          "kalori": 524,
+          "protein": 22.4,
+          "lemak": 33.8,
+          "karbohidrat": 34.9,
+          "serat": 3.3
+        },
+        "porsi_besar": {
+          "kalori": 552.4,
+          "protein": 23.7,
+          "lemak": 36.2,
+          "karbohidrat": 35.7,
+          "serat": 3.7
+        }
+      },
+      "catatan": ""
+    },
+    {
       "tanggal": "2026-12-03",
       "menu": [
         "Nasi Putih",
