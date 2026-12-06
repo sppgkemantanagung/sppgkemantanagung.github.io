@@ -94,6 +94,57 @@
   ],
   "daftar_menu": [
     {
+      "tanggal": "2026-12-06",
+      "menu": [
+        "Nasi Putih",
+        "Rendang Daging",
+        "Tahu Goreng",
+        "Timun & Kol Rebus",
+        "Semangka"
+      ],
+      "komponen": {
+        "karbohidrat": {
+          "nama": "Nasi Putih",
+          "bahan": "Nasi Putih"
+        },
+        "protein_hewani": {
+          "nama": "Rendang Daging",
+          "bahan": "Daging"
+        },
+        "protein_nabati": {
+          "nama": "Tahu Goreng",
+          "bahan": "Tahu"
+        },
+        "sayur": {
+          "nama": "Timun & Kol Rebus",
+          "bahan": "Timun & Kol"
+        },
+        "buah": {
+          "nama": "Semangka",
+          "bahan": "Semangka"
+        }
+      },
+      "pelengkap": [],
+      "komposisi": "Nasi Putih + Daging + Tahu + Timun & Kol + Semangka",
+      "gizi": {
+        "porsi_kecil": {
+          "kalori": 455.8,
+          "protein": 16.6,
+          "lemak": 27.1,
+          "karbohidrat": 38.3,
+          "serat": 2.1
+        },
+        "porsi_besar": {
+          "kalori": 559.7,
+          "protein": 21.3,
+          "lemak": 29.9,
+          "karbohidrat": 52.4,
+          "serat": 2.1
+        }
+      },
+      "catatan": ""
+    },
+    {
       "tanggal": "2026-12-04",
       "menu": [
         "Roti Burger",
