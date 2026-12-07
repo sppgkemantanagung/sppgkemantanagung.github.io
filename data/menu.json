@@ -94,6 +94,60 @@
   ],
   "daftar_menu": [
     {
+      "tanggal": "2026-12-08",
+      "menu": [
+        "Nasi Putih",
+        "Telur Ceplok",
+        "Tempe Lada Hitam",
+        "Susu Fullcream",
+        "Semangka",
+        "Sambal Hijau"
+      ],
+      "komponen": {
+        "karbohidrat": {
+          "nama": "Nasi Putih",
+          "bahan": "Nasi Putih"
+        },
+        "protein_hewani": {
+          "nama": "Telur Ceplok",
+          "bahan": "Telur"
+        },
+        "protein_nabati": {
+          "nama": "Tempe Lada Hitam",
+          "bahan": "Tempe"
+        },
+        "sayur": {
+          "nama": "Susu Fullcream",
+          "bahan": "Susu"
+        },
+        "buah": {
+          "nama": "Semangka",
+          "bahan": "Semangka"
+        }
+      },
+      "pelengkap": [
+        "Sambal Hijau"
+      ],
+      "komposisi": "Nasi Putih + Telur + Tempe + Susu + Semangka",
+      "gizi": {
+        "porsi_kecil": {
+          "kalori": 427.1,
+          "protein": 18.1,
+          "lemak": 19.3,
+          "karbohidrat": 46.2,
+          "serat": 1.1
+        },
+        "porsi_besar": {
+          "kalori": 492.1,
+          "protein": 19.3,
+          "lemak": 19.4,
+          "karbohidrat": 60.5,
+          "serat": 1.3
+        }
+      },
+      "catatan": ""
+    },
+    {
       "tanggal": "2026-12-07",
       "menu": [
         "Nasi Putih",
