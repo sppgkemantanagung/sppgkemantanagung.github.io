@@ -94,6 +94,57 @@
   ],
   "daftar_menu": [
     {
+      "tanggal": "2026-12-09",
+      "menu": [
+        "Nasi Putih",
+        "Ikan Lele Lada Hitam",
+        "Kacang Tanah Goreng",
+        "Tumis Kol",
+        "Salak"
+      ],
+      "komponen": {
+        "karbohidrat": {
+          "nama": "Nasi Putih",
+          "bahan": "Nasi Putih"
+        },
+        "protein_hewani": {
+          "nama": "Ikan Lele Lada Hitam",
+          "bahan": "Ikan Lele"
+        },
+        "protein_nabati": {
+          "nama": "Kacang Tanah Goreng",
+          "bahan": "Kacang Tanah"
+        },
+        "sayur": {
+          "nama": "Tumis Kol",
+          "bahan": "Kol"
+        },
+        "buah": {
+          "nama": "Salak",
+          "bahan": "Salak"
+        }
+      },
+      "pelengkap": [],
+      "komposisi": "Nasi Putih + Ikan Lele + Kacang Tanah + Kol + Salak",
+      "gizi": {
+        "porsi_kecil": {
+          "kalori": 520.9,
+          "protein": 12.7,
+          "lemak": 33.8,
+          "karbohidrat": 45.3,
+          "serat": 4.1
+        },
+        "porsi_besar": {
+          "kalori": 631,
+          "protein": 18.2,
+          "lemak": 36.8,
+          "karbohidrat": 60.4,
+          "serat": 4.7
+        }
+      },
+      "catatan": ""
+    },
+    {
       "tanggal": "2026-12-08",
       "menu": [
         "Nasi Putih",
