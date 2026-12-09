@@ -94,6 +94,60 @@
   ],
   "daftar_menu": [
     {
+      "tanggal": "2026-12-10",
+      "menu": [
+        "Nasi Putih",
+        "Ikan Patin Goreng",
+        "Tahu Bacem",
+        "Selada Buncis",
+        "Pisang",
+        "Sambal Lamongan"
+      ],
+      "komponen": {
+        "karbohidrat": {
+          "nama": "Nasi Putih",
+          "bahan": "Nasi Putih"
+        },
+        "protein_hewani": {
+          "nama": "Ikan Patin Goreng",
+          "bahan": "Ikan Patin"
+        },
+        "protein_nabati": {
+          "nama": "Tahu Bacem",
+          "bahan": "Tahu"
+        },
+        "sayur": {
+          "nama": "Selada Buncis",
+          "bahan": "Selada Buncis"
+        },
+        "buah": {
+          "nama": "Pisang",
+          "bahan": "Pisang"
+        }
+      },
+      "pelengkap": [
+        "Sambal Lamongan"
+      ],
+      "komposisi": "Nasi Putih + Ikan Patin + Tahu + Selada Buncis + Pisang",
+      "gizi": {
+        "porsi_kecil": {
+          "kalori": 379.9,
+          "protein": 14.9,
+          "lemak": 18.1,
+          "karbohidrat": 39.9,
+          "serat": 2.1
+        },
+        "porsi_besar": {
+          "kalori": 455.6,
+          "protein": 19.7,
+          "lemak": 18.3,
+          "karbohidrat": 54.2,
+          "serat": 2.3
+        }
+      },
+      "catatan": ""
+    },
+    {
       "tanggal": "2026-12-09",
       "menu": [
         "Nasi Putih",
