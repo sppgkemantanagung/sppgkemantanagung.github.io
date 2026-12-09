@@ -99,7 +99,7 @@
         "Nasi Putih",
         "Ikan Patin Goreng",
         "Tahu Bacem",
-        "Selada Buncis",
+        "Kol Buncis",
         "Pisang",
         "Sambal Lamongan"
       ],
@@ -117,8 +117,8 @@
           "bahan": "Tahu"
         },
         "sayur": {
-          "nama": "Selada Buncis",
-          "bahan": "Selada Buncis"
+          "nama": "Kol Buncis",
+          "bahan": "Kol Buncis"
         },
         "buah": {
           "nama": "Pisang",
@@ -128,7 +128,7 @@
       "pelengkap": [
         "Sambal Lamongan"
       ],
-      "komposisi": "Nasi Putih + Ikan Patin + Tahu + Selada Buncis + Pisang",
+      "komposisi": "Nasi Putih + Ikan Patin + Tahu + Kol Buncis + Pisang",
       "gizi": {
         "porsi_kecil": {
           "kalori": 379.9,
