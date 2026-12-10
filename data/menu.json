@@ -94,6 +94,60 @@
   ],
   "daftar_menu": [
     {
+      "tanggal": "2026-12-11",
+      "menu": [
+        "Jagung Susu Keju",
+        "Telur Rebus",
+        "Tahu Goreng Domino",
+        "Selada Timun",
+        "Salak",
+        "Sambal Kecap"
+      ],
+      "komponen": {
+        "karbohidrat": {
+          "nama": "Jagung Susu Keju",
+          "bahan": "Jagung"
+        },
+        "protein_hewani": {
+          "nama": "Telur Rebus",
+          "bahan": "Telur"
+        },
+        "protein_nabati": {
+          "nama": "Tahu Goreng Domino",
+          "bahan": "Tahu"
+        },
+        "sayur": {
+          "nama": "Selada Timun",
+          "bahan": "Selada Timun"
+        },
+        "buah": {
+          "nama": "Salak",
+          "bahan": "Salak"
+        }
+      },
+      "pelengkap": [
+        "Sambal Kecap"
+      ],
+      "komposisi": "Jagung + Telur + Tahu + Selada Timun + Salak",
+      "gizi": {
+        "porsi_kecil": {
+          "kalori": 373.4,
+          "protein": 15.5,
+          "lemak": 18.4,
+          "karbohidrat": 43.5,
+          "serat": 2.9
+        },
+        "porsi_besar": {
+          "kalori": 400,
+          "protein": 16.4,
+          "lemak": 18.7,
+          "karbohidrat": 49,
+          "serat": 5.9
+        }
+      },
+      "catatan": ""
+    },
+    {
       "tanggal": "2026-12-10",
       "menu": [
         "Nasi Putih",
