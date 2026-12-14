@@ -98,7 +98,7 @@
       "menu": [
         "Nasi Putih",
         "Telur Ceplok",
-        "Tempe Lada Hitam",
+        "Tempe Goreng",
         "Susu Fullcream",
         "Semangka",
         "Sambal Hijau"
@@ -113,7 +113,7 @@
           "bahan": "Telur"
         },
         "protein_nabati": {
-          "nama": "Tempe Lada Hitam",
+          "nama": "Tempe Goreng",
           "bahan": "Tempe"
         },
         "sayur": {
